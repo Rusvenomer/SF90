@@ -1,33 +1,49 @@
-// Ferrari SF90 Stradale (F154 FA 4.0L Flat-Plane Twin-Turbo V8 + MGU-K)
-// Gerçek zamanlı fiziksel-akustik motor sesi sentezleyicisi (AudioWorklet + otomatik yedek).
-// Mevcut src/audio.js dosyasının yerine doğrudan bırakılabilir (createAudio arayüzü birebir korunur).
+// Ferrari SF90 Stradale — F154 FA 4.0L Flat-Plane Twin-Turbo V8 + MGU-K (v2 Fiziksel-Akustik Motor)
+// Sıfırdan 1D gaz dinamiği ve akustik dalga kılavuzu sentezi (egzoz sesi osilatörsüz; turbo, MGU-K ve GDI tonlarında sinüs var).
+// Projedeki `src/audio.js` dosyasının yerine doğrudan bırakılabilir (`createAudio` arayüzü birebir korunur).
 //
-// İnce ayar noktaları:
-// - Üst devir F1/Ferrari çığlığı: htMix (0.36) ve n.wail.gain
-// - Gaz bırakma patlamaları (overrun): overrun olasılık eşiği (0.018)
-// - Çift turbo ıslığı seviyesi: n.turboWhistle.gain katsayısı (0.015)
+// Başlıca fiziksel katmanlar:
+// 1) 8 silindir termodinamik egzoz boşalma (choked blowdown + monopole d(mdot)/dt + akış-modüleli gaz türbülansı)
+// 2) 8 adet eşit uzunluklu Inconel birincil manifold dalga kılavuzu (sıcaklığa bağlı ses hızı: 510->700 m/s)
+// 3) 4-1 kollektör yansıması + sıcak gaz doğrusal olmayan şok dikleşmesi (Burgers-benzeri harmoni üretimi)
+// 4) Çift IHI turbo türbin empedansı + devir/yükle açılan Ferrari aktif egzoz valfi ve wastegate bypass yolu
+// 5) Çift çıkışlı susturucu çapraz birleşimi (flat-plane 4./8./12. derece güçlenmesi) + açık uç radyasyon fiziği
+// 6) SF90 çift modlu "Hot-Tube" akustik rezonatör + karbon emme manifoldu Helmholtz kükremesi + gaz tepkisi (dThrottle)
+// 7) Motor bloğundan doğrudan yayılan 350 bar GDI enjektör/supap mekaniği, çift IHI aero-turbo, overrun & MGU-K
+//
+// Hızlı ince ayar noktaları (SF90PhysicsDSP & createAudio içinde):
+// - Üst devir Inconel/F1 yırtılması : htMix (0.58) ve pre0/pre1 içindeki şok katsayısı (0.52)
+// - Overrun / gaz bırakma patlamaları: olasılık (0.022) ve popEnv artışı (0.55)
+// - Çift turbo hava/ıslık dengesi    : turboAirGain (0.042) ve turboToneGain (0.011)
+// - Rölanti GDI mekanik şıkırtısı    : mechIdleGain (0.085)
 
 import { S, CYL } from './spec.js';
 
-// Worklet ve yedek yolun paylaştığı bağımsız DSP çekirdeği (dış kapsama bağımlılığı yoktur).
-class SF90DSP {
+// AudioWorklet ve ScriptProcessor yedeğinin paylaştığı bağımsız fiziksel DSP çekirdeği.
+// Not: AudioWorklet Blob içine serileştirildiği için dış kapsama (closure) bağımlılığı yoktur.
+class SF90PhysicsDSP {
   constructor(sr, opts) {
     this.sr = sr;
     this.invSr = 1 / sr;
     this.redline = opts.redline || 8000;
     this.idle = opts.idle || 900;
+    this.evo = opts.evo ?? 130;
+    this.evc = opts.evc ?? 375;
+    this.ivo = opts.ivo ?? 345;
+    this.ivc = opts.ivc ?? 590;
     this.cyls = opts.cyls || [];
     this.nCyl = this.cyls.length || 8;
 
-    // Krank ve durum değişkenleri
+    // Krank, zamanlama ve yumuşatılmış fiziksel durumlar
     this.theta = 0;
-    this.mguPhase = 0;
     this.rpm = 0;
     this.load = 0;
     this.throttle = 0;
     this.boost = 0;
     this.turboRpm = 0;
     this.vvtE = 0;
+    this.vvtI = 0;
+    this.pEvo = 2.8;
     this.running = 0;
     this.limiter = 0;
 
@@ -38,58 +54,93 @@ class SF90DSP {
     this.tBoost = 0;
     this.tTurboRpm = 0;
     this.tVvtE = 0;
+    this.tVvtI = 0;
+    this.tPEvo = 2.8;
     this.tRunning = 0;
     this.tLimiter = 0;
 
+    // Geçiş ve dinamik olay durumları
     this.prevRunning = 0;
     this.prevThrottle = 0;
+    this.prevLoad = 0;
     this.startFlare = 0;
+    this.stabEnv = 0;
     this.overrunEnergy = 0;
     this.popCooldown = 0;
+    this.diverterEnv = 0;
+    this.diverterCool = 0;
+    this.diverterPh = 0;
     this.limCounter = 0;
     this.jit = 0;
-    this.seed = 0x2f6e2b1;
+    this.seed = 0x154fa90;
 
-    // 8 silindir egzoz boşalma (blowdown) durumları
-    this.pTime = new Float32Array(8).fill(1);
-    this.pDur = new Float32Array(8).fill(0.01);
-    this.pRise = new Float32Array(8).fill(0.001);
-    this.pAmp = new Float32Array(8);
-    this.pTurb = new Float32Array(8);
-    this.pJitter = new Float32Array(8);
+    // 8 silindir termodinamik ve mekanik durum dizileri
+    this.cylEnergy = new Float32Array(8).fill(1);
+    this.cylJitter = new Float32Array(8);
+    this.cylCut = new Uint8Array(8);
     this.sinceFire = new Float32Array(8).fill(720); // son ateşlemeden beri krank açısı (çift tetiklemeyi önler)
-    this.cylGain = new Float32Array([1.0, 0.94, 0.99, 1.05, 0.96, 1.03, 0.93, 1.01]);
+    // Gerçekçi silindir/banka nefes alma toleransları (organik düz krank dokusu)
+    this.cylGain = new Float32Array([1.06, 0.91, 1.08, 0.94, 0.95, 1.07, 0.92, 1.02]);
+    this.prevPsi = new Float32Array(8);
+    for (let c = 0; c < this.nCyl; c++) {
+      this.prevPsi[c] = ((0 - this.cyls[c].fire) % 720 + 720) % 720;
+    }
+    this.prevMdot = new Float32Array(8);
+    this.dmdotLp = new Float32Array(8);
+    this.prevInMdot = new Float32Array(8);
+    this.gdiEnv = new Float32Array(8);
+    this.gdiPh = new Float32Array(8);
 
-    // Overrun (egzoz patlaması) durumları — sağ ve sol banka
-    this.popEnv = new Float32Array(2);
-    this.popPhase = new Float32Array(2);
-    this.popFreq = new Float32Array(2);
+    // 8 adet eşit uzunluklu Inconel birincil manifold borusu (~0.50-0.55 m)
+    this.rMask = 255;
+    this.rBufs = Array.from({ length: 8 }, () => new Float32Array(256));
+    this.runnerLens = new Float32Array([0.50, 0.535, 0.515, 0.55, 0.52, 0.555, 0.505, 0.54]);
+    this.rIdx = 0;
 
-    // Eşit uzunluklu Inconel manifold (header) ve egzoz (tailpipe) dalga kılavuzları
-    this.hMask = 511;
-    this.tMask = 1023;
-    this.hBuf0 = new Float32Array(512);
-    this.hBuf1 = new Float32Array(512);
-    this.tBuf0 = new Float32Array(1024);
-    this.tBuf1 = new Float32Array(1024);
-    this.hIdx = 0;
+    // Arka susturucu sonrası çift egzoz ucu dalga kılavuzları (~1.04 m / 1.15 m)
+    this.tMask = 511;
+    this.tBuf0 = new Float32Array(512);
+    this.tBuf1 = new Float32Array(512);
     this.tIdx = 0;
-    this.hDelay0 = Math.min(480, Math.max(12, Math.round(sr * 0.00204)));
-    this.hDelay1 = Math.min(480, Math.max(12, Math.round(sr * 0.00219)));
-    this.tDelay0 = Math.min(960, Math.max(24, Math.round(sr * 0.00422)));
-    this.tDelay1 = Math.min(960, Math.max(24, Math.round(sr * 0.00441)));
-    this.hLp0 = 0;
-    this.hLp1 = 0;
-    this.tLp0 = 0;
-    this.tLp1 = 0;
 
-    // Hot-tube rezonatör (Chamberlin SVF) ve gürültü/DC filtre durumları
-    this.svfLow0 = 0; this.svfBand0 = 0;
-    this.svfLow1 = 0; this.svfBand1 = 0;
-    this.nLow0 = 0; this.nLow1 = 0;
-    this.nMech = 0; this.nMechHp = 0;
-    this.dcX0 = 0; this.dcY0 = 0;
-    this.dcX1 = 0; this.dcY1 = 0;
+    // Aero-akustik türbülans ve düşük frekanslı egzoz gazı jeti durumları
+    this.jetLp0 = 0; this.jetLp0b = 0; this.jetHp0 = 0;
+    this.jetLp1 = 0; this.jetLp1b = 0; this.jetHp1 = 0;
+    this.plumeLp0 = 0; this.plumeHp0 = 0;
+    this.plumeLp1 = 0; this.plumeHp1 = 0;
+
+    // Kollektör, turbo türbin, egzoz ucu ve viskotermal sönüm durumları
+    this.colRef0 = 0; this.colRef1 = 0;
+    this.colDcX0 = 0; this.colDcY0 = 0;
+    this.colDcX1 = 0; this.colDcY1 = 0;
+    this.turbLp0 = 0; this.turbLp1 = 0;
+    this.tailLp0 = 0; this.tailLp1 = 0;
+    this.prevT0 = 0; this.prevT1 = 0;
+    this.prevHdr0 = 0; this.prevHdr1 = 0;
+    this.viscLp0 = 0; this.viscLp0b = 0;
+    this.viscLp1 = 0; this.viscLp1b = 0;
+    this.outDcX0 = 0; this.outDcY0 = 0;
+    this.outDcX1 = 0; this.outDcY1 = 0;
+
+    // Gövde formantları, SF90 çift modlu Hot-Tube ve karbon emme plenumu SVF durumları
+    this.mufL0 = 0; this.mufB0 = 0; this.mufL1 = 0; this.mufB1 = 0;
+    this.midL0 = 0; this.midB0 = 0; this.midL1 = 0; this.midB1 = 0;
+    this.ht1L0 = 0; this.ht1B0 = 0; this.ht1L1 = 0; this.ht1B1 = 0;
+    this.ht2L0 = 0; this.ht2B0 = 0; this.ht2L1 = 0; this.ht2B1 = 0;
+    this.inL0 = 0; this.inB0 = 0; this.inL1 = 0; this.inB1 = 0;
+
+    // Manifold içi overrun/kesici patlama durumları (sağ & sol banka)
+    this.popEnv = new Float32Array(2);
+    this.popLp = new Float32Array(2);
+
+    // Çift IHI turbo aero-ıslık (dar bant SVF gürültü + mikro FM pervane harmonisi) & diverter
+    this.tbpL0 = 0; this.tbpB0 = 0;
+    this.tbpL1 = 0; this.tbpB1 = 0;
+    this.divL = 0; this.divB = 0;
+    this.impPh0 = 0; this.impPh1 = 0;
+
+    // MGU-K hibrit elektrik motoru fazı
+    this.mguPh = 0;
   }
 
   setState(m) {
@@ -99,18 +150,35 @@ class SF90DSP {
     this.tBoost = Math.max(0, Math.min(2, m.boost || 0));
     this.tTurboRpm = Math.max(0, Math.min(200000, m.turboRpm || 0));
     this.tVvtE = m.vvtE || 0;
+    this.tVvtI = m.vvtI || 0;
+    this.tPEvo = Math.max(1.2, Math.min(18, m.pEvo || (2.8 + 7.2 * this.tLoad * (1 + 0.45 * this.tBoost))));
     this.tRunning = m.running ? 1 : 0;
     this.tLimiter = m.limiter ? 1 : 0;
 
-    // Çalıştırma anında kısa Ferrari marş kükremesi
-    if (this.tRunning && !this.prevRunning) this.startFlare = 1.0;
+    // Çalıştırma anında gerçek Ferrari marş kükremesi (cold/warm start flare)
+    if (this.tRunning && !this.prevRunning) {
+      this.startFlare = 1.0;
+    }
     this.prevRunning = this.tRunning;
 
-    // Yüksek devirde ani gaz bırakmada overrun enerjisi biriktir
-    if (this.tRunning && this.tRpm > 2600 && (this.prevThrottle - this.tThrottle) > 0.08) {
-      this.overrunEnergy = Math.min(1.0, this.overrunEnergy + (this.prevThrottle - this.tThrottle) * 1.35);
+    // Ani gaz tepkisi (throttle stab) -> anında emme kelebeği ve egzoz ısırığı
+    const dThr = this.tThrottle - this.prevThrottle;
+    if (this.tRunning && dThr > 0.05) {
+      this.stabEnv = Math.min(1.0, this.stabEnv + dThr * 1.45);
     }
+
+    // Yüksek devirde ani gaz bırakma -> manifold overrun patlama enerjisi + turbo diverter
+    if (this.tRunning && this.tRpm > 2400 && dThr < -0.07) {
+      this.overrunEnergy = Math.min(1.0, this.overrunEnergy + (-dThr) * 1.45);
+    }
+    if ((this.prevLoad - this.tLoad) > 0.055 && this.tBoost > 0.34 && this.diverterCool <= 0) {
+      this.diverterEnv = Math.min(1.15, (this.tBoost / 1.35) * 1.05);
+      this.diverterPh = 0;
+      this.diverterCool = 0.36;
+    }
+
     this.prevThrottle = this.tThrottle;
+    this.prevLoad = this.tLoad;
   }
 
   rnd() {
@@ -123,256 +191,423 @@ class SF90DSP {
   }
 
   render(L, R, len) {
+    const sr = this.sr;
     const invSr = this.invSr;
     const redline = this.redline;
-    const smoothFast = 1 - Math.exp(-invSr / 0.018);
-    const smoothSlow = 1 - Math.exp(-invSr / 0.045);
-    const hMask = this.hMask;
+    const smoothFast = 1 - Math.exp(-invSr / 0.015);
+    const smoothSlow = 1 - Math.exp(-invSr / 0.042);
+    const rMask = this.rMask;
     const tMask = this.tMask;
+    const evoBase = this.evo;
+    const evcBase = this.evc;
+    const ivoBase = this.ivo;
+    const ivcBase = this.ivc;
+    const pi = 3.141592653589793;
     const pi2 = 6.283185307179586;
+    const deg2rad = 0.017453292519943295;
+
+    // Blok başına bir kez güncellenen yavaş akustik parametreler (CPU dostu, sıfır çıtırtı)
+    const rpmRef = Math.max(60, this.rpm);
+    const rpmNormB = Math.min(1.06, rpmRef / redline);
+    const loadRef = Math.min(1, this.load + this.startFlare * 0.45);
+    const thrRef = Math.min(1, this.throttle + this.startFlare * 0.35);
+    const boostNormB = Math.min(1.25, this.boost / 1.35);
+
+    // Sıcak egzoz gazı ses hızı: rölantide ~510 m/s -> tam gaz kızgın Inconel ~700 m/s
+    const cExh = 510 + 190 * (0.38 * rpmNormB + 0.62 * loadRef);
+    const rDel0 = Math.min(240, Math.max(8, Math.round((this.runnerLens[0] / cExh) * sr)));
+    const rDel1 = Math.min(240, Math.max(8, Math.round((this.runnerLens[1] / cExh) * sr)));
+    const rDel2 = Math.min(240, Math.max(8, Math.round((this.runnerLens[2] / cExh) * sr)));
+    const rDel3 = Math.min(240, Math.max(8, Math.round((this.runnerLens[3] / cExh) * sr)));
+    const rDel4 = Math.min(240, Math.max(8, Math.round((this.runnerLens[4] / cExh) * sr)));
+    const rDel5 = Math.min(240, Math.max(8, Math.round((this.runnerLens[5] / cExh) * sr)));
+    const rDel6 = Math.min(240, Math.max(8, Math.round((this.runnerLens[6] / cExh) * sr)));
+    const rDel7 = Math.min(240, Math.max(8, Math.round((this.runnerLens[7] / cExh) * sr)));
+    const rDelays = [rDel0, rDel1, rDel2, rDel3, rDel4, rDel5, rDel6, rDel7];
+
+    const tDel0 = Math.min(480, Math.max(14, Math.round((1.04 / (cExh * 0.78)) * sr)));
+    const tDel1 = Math.min(480, Math.max(14, Math.round((1.15 / (cExh * 0.78)) * sr)));
+
+    // Filtre katsayıları (örnekleme hızına tam uyarlı)
+    const clampF = f => Math.min(sr * 0.22, f);
+    const mufF = 2 * Math.sin(pi * clampF(98 + 48 * rpmNormB) * invSr);
+    const midF = 2 * Math.sin(pi * clampF(380 + 220 * rpmNormB) * invSr);
+    const ht1F = 2 * Math.sin(pi * clampF(1120 + 460 * rpmNormB) * invSr);
+    const ht2F = 2 * Math.sin(pi * clampF(2200 + 860 * rpmNormB) * invSr);
+    const inF = 2 * Math.sin(pi * clampF(230 + 220 * thrRef + 160 * rpmNormB) * invSr);
+
+    const turboFreq0 = clampF(1450 + this.turboRpm * 0.026);
+    const turboFreq1 = clampF(turboFreq0 * 1.012); // iki bağımsız IHI turbo arasında doğal mikro sapma
+    const tbpF0 = 2 * Math.sin(pi * turboFreq0 * invSr);
+    const tbpF1 = 2 * Math.sin(pi * turboFreq1 * invSr);
+    const divF = 2 * Math.sin(pi * clampF(1850 + boostNormB * 1050) * invSr);
+
+    const viscC = 1 - Math.exp(-pi2 * (3400 + 2200 * rpmNormB + 900 * loadRef) * invSr);
+    const jetC = 1 - Math.exp(-pi2 * (2100 + 1800 * rpmNormB + 750 * loadRef) * invSr);
+    const dLpC = 1 - Math.exp(-pi2 * (3400 + 2400 * rpmNormB) * invSr);
+    const plumeC = 1 - Math.exp(-pi2 * (260 + 220 * rpmNormB) * invSr);
+    const turbCut = 1 - Math.exp(-pi2 * (640 + 980 * rpmNormB) * invSr);
+
+    const dtScale = (48000 * invSr) * (13.0 / Math.pow(Math.max(700, rpmRef) / 1000, 0.92));
 
     for (let i = 0; i < len; i++) {
-      // Parametreleri örnek bazlı yumuşat
+      // Örnek bazlı yumuşak durum takibi
       this.rpm += (this.tRpm - this.rpm) * smoothFast;
       this.load += (this.tLoad - this.load) * smoothFast;
       this.throttle += (this.tThrottle - this.throttle) * smoothFast;
       this.boost += (this.tBoost - this.boost) * smoothSlow;
       this.turboRpm += (this.tTurboRpm - this.turboRpm) * smoothSlow;
       this.vvtE += (this.tVvtE - this.vvtE) * smoothSlow;
+      this.vvtI += (this.tVvtI - this.vvtI) * smoothSlow;
+      this.pEvo += (this.tPEvo - this.pEvo) * smoothSlow;
       this.running += (this.tRunning - this.running) * smoothFast;
       this.limiter = this.tLimiter;
 
+      if (this.startFlare > 0.0005) this.startFlare *= 1 - invSr * 2.5;
+      else this.startFlare = 0;
+      if (this.stabEnv > 0.0005) this.stabEnv *= 1 - invSr * 8.5;
+      else this.stabEnv = 0;
+      if (this.diverterCool > 0) this.diverterCool -= invSr;
+
       const rpm = this.rpm;
-      const alive = Math.min(1, rpm / 320);
+      const alive = Math.min(1, rpm / 260);
       if (alive < 0.0005) {
         L[i] = 0;
         R[i] = 0;
         continue;
       }
 
-      if (this.startFlare > 0.0005) this.startFlare *= 1 - invSr * 2.6;
-      else this.startFlare = 0;
+      const rpmNorm = Math.min(1.06, rpm / redline);
+      const effLoad = Math.min(1, this.load + this.startFlare * 0.50 + this.stabEnv * 0.22);
+      const effThr = Math.min(1, this.throttle + this.startFlare * 0.38 + this.stabEnv * 0.30);
+      const boostNorm = Math.min(1.25, this.boost / 1.35);
 
-      const rpmNorm = Math.min(1.08, rpm / redline);
-      const effLoad = Math.min(1, this.load + this.startFlare * 0.55);
-      const boostNorm = Math.min(1.2, this.boost / 1.35);
+      // Ferrari aktif egzoz bypass valfi + wastegate geçişi
+      const valveOpen = Math.max(0, Math.min(1, (rpmNorm - 0.24) * 1.80 + (effLoad - 0.34) * 1.15));
 
-      // Rölantide organik mikro devir dalgalanması ve ateşleme burulma darbesi
+      // Rölantide organik mikro devir dalgalanması ve 4. derece krank burulma darbesi
       const rough = Math.max(0, 1 - (rpm - 750) / 1400);
-      this.jit += (this.rnd() - this.jit) * invSr * 18;
-      const torsRipple = 1 + 0.018 * rough * Math.sin(this.theta * 0.06981317); // 4. derece burulma
-      const instRpm = rpm * (1 + this.jit * 0.032 * rough) * torsRipple;
+      this.jit += (this.rnd() - this.jit) * invSr * 14;
+      const instRpm = rpm * (1 + this.jit * 0.036 * rough + 0.018 * rough * Math.sin(this.theta * 0.06981317));
 
-      // Krank açısını ilerlet (720° = 4 zamanlı tam çevrim)
-      const prevTheta = this.theta;
-      let theta = prevTheta + instRpm * 6 * invSr;
+      // 720° 4 zamanlı krank açısını ilerlet
+      const dTheta = instRpm * 6 * invSr;
+      let theta = this.theta + dTheta;
       if (theta >= 720) theta -= 720;
       this.theta = theta;
 
-      const period = 15 / Math.max(250, rpm); // ardışık iki ateşleme arası süre (s)
-
-      // 8 silindir ateşleme ve egzoz boşalma (EVO) tetiklemesi
-      const dTheta = instRpm * 6 * invSr;
-      for (let c = 0; c < this.nCyl; c++) {
-        const cyl = this.cyls[c];
-        this.sinceFire[c] += dTheta;
-        let trig = cyl.fire + this.pJitter[c] + this.vvtE * 0.25;
-        if (trig < 0) trig += 720;
-        else if (trig >= 720) trig -= 720;
-
-        const crossed = theta >= prevTheta
-          ? (prevTheta <= trig && theta > trig)
-          : (prevTheta <= trig || theta > trig);
-
-        // Yeni sapma tetik açısını ileri atabilir; aynı çevrimde ikinci kez ateşleme
-        if (crossed && this.sinceFire[c] > 360) {
-          this.sinceFire[c] = 0;
-          this.pJitter[c] = this.rnd() * (0.45 + 1.35 * rough);
-          let cut = false;
-          if (this.limiter && this.running > 0.5) {
-            this.limCounter = (this.limCounter + 1) | 0;
-            // İtalyan tarzı sert ama ritmik silindir kesme deseni
-            cut = (this.limCounter % 3 !== 0) || (this.limCounter % 7 === 0);
-            if (cut && this.rnd() > 0.55) {
-              this.overrunEnergy = Math.min(1, this.overrunEnergy + 0.14);
-            }
-          }
-
-          if (!cut) {
-            const cycVar = 1 + this.rnd() * (0.045 + 0.065 * rough);
-            const combAmp = this.running > 0.05
-              ? (0.24 + 0.76 * effLoad) * (1 + 0.34 * boostNorm) * this.running
-              : 0.14 * alive; // motor kapalıyken sadece sıkıştırma/pompalama sesi
-
-            this.pTime[c] = 0;
-            // Yük ve devir arttıkça basınç şoku cephesi keskinleşir (Ferrari yırtılma karakteri)
-            const rise = Math.max(0.00014, Math.min(0.0023, period * (0.165 - 0.072 * effLoad)));
-            this.pRise[c] = rise;
-            this.pDur[c] = Math.min(0.030, rise * 13.5);
-            this.pAmp[c] = this.cylGain[c] * cycVar * combAmp;
-            this.pTurb[c] = (0.42 + 0.65 * effLoad) * (0.55 + 0.45 * rpmNorm) * combAmp;
-          }
-        }
-      }
-
-      // Gürültü kaynaklarını güncelle (egzoz gazı türbülansı + mekanik/GDI doku)
+      // Şekillendirilmiş aero-akustik türbülans ve düşük frekanslı egzoz gazı jeti
       const w0 = this.rnd();
       const w1 = this.rnd();
-      this.nLow0 += (w0 - this.nLow0) * (0.14 + 0.24 * rpmNorm);
-      this.nLow1 += (w1 - this.nLow1) * (0.14 + 0.24 * rpmNorm);
-      this.nMech += (w0 - this.nMech) * 0.42;
-      const mechNoise = this.nMech - this.nMechHp;
-      this.nMechHp += mechNoise * 0.28;
+      this.jetLp0 += (w0 - this.jetLp0) * jetC;
+      this.jetLp0b += (this.jetLp0 - this.jetLp0b) * jetC;
+      this.jetHp0 += (this.jetLp0b - this.jetHp0) * 0.04;
+      const jetAc0 = (this.jetLp0b - this.jetHp0) * 2.6;
 
-      // Banka 0 (sağ: 1-3-4-2) ve Banka 1 (sol: 5-7-8-6) basınç darbelerini topla
-      let bank0 = 0;
-      let bank1 = 0;
-      let mechTick = 0;
+      this.jetLp1 += (w1 - this.jetLp1) * jetC;
+      this.jetLp1b += (this.jetLp1 - this.jetLp1b) * jetC;
+      this.jetHp1 += (this.jetLp1b - this.jetHp1) * 0.04;
+      const jetAc1 = (this.jetLp1b - this.jetHp1) * 2.6;
 
+      this.plumeLp0 += (w0 - this.plumeLp0) * plumeC;
+      this.plumeHp0 += (this.plumeLp0 - this.plumeHp0) * 0.01;
+      const plumeAc0 = (this.plumeLp0 - this.plumeHp0) * 3.8;
+
+      this.plumeLp1 += (w1 - this.plumeLp1) * plumeC;
+      this.plumeHp1 += (this.plumeLp1 - this.plumeHp1) * 0.01;
+      const plumeAc1 = (this.plumeLp1 - this.plumeHp1) * 3.8;
+
+      // Termodinamik egzoz boşalma (choked blowdown) şekli
+      const blowRiseDeg = 3.4 + 2.2 * rpmNorm;
+      const blowFallDeg = 22.0 - 5.5 * rpmNorm;
+      // Gerçek silindir basıncı (st.cyc.p[EVO]) + pürüzsüz rölanti/tam gaz kazanç dengesi
+      const pNorm = Math.max(0.45, Math.min(2.6, (this.pEvo - 1.0) / 4.2));
+      const pScale = (0.85 + 0.52 * pNorm + 0.48 * effLoad + 0.28 * boostNorm) * (0.18 + 0.82 * this.running);
+
+      const evo = evoBase + this.vvtE * 0.35;
+      const evc = evcBase + this.vvtE * 0.35;
+      const ivo = ivoBase + this.vvtI * 0.35;
+      const ivc = ivcBase + this.vvtI * 0.35;
+      const inSpan = Math.max(120, ivc - ivo);
+
+      let sumB0 = 0;
+      let sumB1 = 0;
+      let inExc0 = 0;
+      let inExc1 = 0;
+      let mechSum = 0;
+
+      // --- 8 SİLİNDİR FİZİKSEL EGZOZ & EMME DÖNGÜSÜ ---
       for (let c = 0; c < this.nCyl; c++) {
-        const t = this.pTime[c];
-        const dur = this.pDur[c];
-        if (t < dur) {
-          const rise = this.pRise[c];
-          const u = t / rise;
-          // Alfa fonksiyonlu egzoz boşalma (blowdown) şok dalgası
-          const blow = u * Math.exp(1 - u);
-          // Egzoz portunda vakum/süpürme (scavenging) negatif çukuru
-          const dScav = (u - 3.1) * 0.68;
-          const scav = -0.34 * Math.exp(-dScav * dScav);
-          // Silindir kapağı / supap açılışındaki yüksek basınçlı metalik çıtırtı
-          const bank = this.cyls[c].bank;
-          const snap = 0.22 * effLoad * Math.sin(pi2 * (930 + bank * 82) * t) * Math.exp(-t * 720);
-          // Egzoz gazının darbe ile modüle edilmiş sıcak türbülans hışırtısı
-          const gasNoise = (bank ? this.nLow1 : this.nLow0) * blow * this.pTurb[c];
+        const cyl = this.cyls[c];
+        let psi = theta - cyl.fire + this.cylJitter[c];
+        if (psi < 0) psi += 720;
+        else if (psi >= 720) psi -= 720;
 
-          const val = this.pAmp[c] * (blow + scav + snap) + gasNoise * 0.85;
-          if (bank) bank1 += val;
-          else bank0 += val;
-
-          // 350 bar GDI enjektör + parmak takipçili supap mekanik tıklaması (özellikle rölantide belirgin)
-          if (t < 0.0012) {
-            mechTick += Math.sin(pi2 * 3450 * t) * Math.exp(-t * 3200) * (0.35 + 0.65 * this.running);
+        // Ateşleme ÜÖN geçişinde çevrim-arası yanma varyansı, GDI tıklaması ve kesici kontrolü
+        // Yeni sapma psi'yi ÜÖN'ün gerisine atabilir; aynı çevrimde ikinci kez tetikleme
+        this.sinceFire[c] += dTheta;
+        if (this.prevPsi[c] > 600 && psi < 120 && this.sinceFire[c] > 360) {
+          this.sinceFire[c] = 0;
+          this.cylJitter[c] = this.rnd() * (0.55 + 2.3 * rough);
+          this.cylEnergy[c] = 1 + this.rnd() * (0.055 + 0.13 * rough);
+          if (this.running > 0.25) {
+            this.gdiEnv[c] = 0.75 + 0.35 * effLoad;
+            this.gdiPh[c] = 0;
           }
-          this.pTime[c] = t + invSr;
+          if (this.limiter && this.running > 0.5) {
+            this.limCounter = (this.limCounter + 1) | 0;
+            // Sert ve ritmik Ferrari ateşleme kesme deseni
+            const cut = (this.limCounter % 3 !== 0) || (this.limCounter % 7 === 0);
+            this.cylCut[c] = cut ? 1 : 0;
+            if (cut && Math.abs(this.rnd()) < 0.34) {
+              this.popEnv[cyl.bank] = Math.min(1.05, this.popEnv[cyl.bank] + 0.56);
+            }
+          } else {
+            this.cylCut[c] = 0;
+          }
         }
+        this.prevPsi[c] = psi;
+
+        // 350 bar GDI direkt enjeksiyon ve parmak takipçili supap mekaniği (motor bloğundan doğrudan)
+        if (this.gdiEnv[c] > 0.004) {
+          this.gdiPh[c] += pi2 * (2650 + c * 215) * invSr;
+          // Kısa sönümlü metalik darbe (sadece saf sinüs değil, keskin harmonik tıklama)
+          const gSig = Math.sin(this.gdiPh[c]) + 0.45 * Math.sin(this.gdiPh[c] * 1.73);
+          mechSum += gSig * this.gdiEnv[c];
+          this.gdiEnv[c] *= 1 - invSr * 2100;
+        }
+
+        // Egzoz supabı ses hızında boşalma (blowdown) + süpürme (scavenging) + piston itişi
+        let mdot = 0;
+        if (psi >= evo && psi <= evc) {
+          const dEvo = psi - evo;
+          if (!this.cylCut[c] && this.running > 0.06) {
+            const u = dEvo / blowRiseDeg;
+            const blow = (1 - Math.exp(-u * u)) * Math.exp(-dEvo / blowFallDeg) * pScale * this.cylEnergy[c];
+            const scavU = (dEvo - blowFallDeg * 1.85) / (blowFallDeg * 0.65);
+            const scav = -0.24 * Math.exp(-scavU * scavU) * pScale * this.cylEnergy[c];
+            let pump = 0;
+            if (psi >= 180 && psi <= 360) {
+              const sp = Math.sin((psi - 180) * deg2rad);
+              pump = sp * Math.sqrt(sp) * (0.24 + 0.14 * effLoad);
+            }
+            mdot = (blow + scav + pump) * this.cylGain[c];
+          } else if (psi >= 180 && psi <= 360) {
+            // Ateşleme kesik veya motor stop ederken yalnızca soğuk hava pompalama darbesi
+            const sp = Math.sin((psi - 180) * deg2rad);
+            mdot = sp * Math.sqrt(sp) * 0.14 * this.cylGain[c];
+          }
+        }
+
+        // Bant sınırlı monopol türevi d(mdot)/dt (gerçek basınç şoku cephesi ve tiz Ferrari harmonikleri)
+        const rawD = (mdot - this.prevMdot[c]) * dtScale;
+        this.prevMdot[c] = mdot;
+        this.dmdotLp[c] += (rawD - this.dmdotLp[c]) * dLpC;
+
+        // Anlık port akışıyla modüle edilen sıcak gaz jeti türbülansı (sentetik değil, nefesli yırtılma!)
+        const bank = cyl.bank;
+        const jetN = bank ? jetAc1 : jetAc0;
+        const posFlow = mdot > 0 ? mdot : 0;
+        const turb = jetN * Math.pow(posFlow, 0.85) * (0.26 + 0.44 * effLoad) * (0.45 + 0.55 * rpmNorm);
+
+        const uAc = mdot * (1.20 - 0.18 * rpmNorm) + this.dmdotLp[c] * (0.85 + 0.65 * effLoad) + turb;
+
+        // Silindire özgü eşit uzunluklu Inconel birincil manifold borusuna enjekte et
+        const rb = this.rBufs[c];
+        const delayed = rb[(this.rIdx - rDelays[c]) & rMask];
+        const colRef = bank ? this.colRef1 : this.colRef0;
+        rb[this.rIdx] = uAc - colRef * 0.16;
+
+        if (bank) sumB1 += delayed;
+        else sumB0 += delayed;
+
+        // Emme supabı vakum akışı -> karbon emme manifoldu Helmholtz kükremesi
+        let inM = 0;
+        if (psi >= ivo && psi <= ivc) {
+          const si = Math.sin(pi * (psi - ivo) / inSpan);
+          inM = si * Math.pow(si, 0.35) * (0.22 + 0.78 * effThr);
+        }
+        const dIn = (inM - this.prevInMdot[c]) * dtScale * 0.42;
+        this.prevInMdot[c] = inM;
+        const inSig = -(dIn + inM * 0.35);
+        if (bank) inExc1 += inSig;
+        else inExc0 += inSig;
       }
 
-      // Düz krank (180° flat-plane) faz-kilitli V8 harmonik takviyesi
-      // Banka 0 ve Banka 1 90° krank fazı farklıdır -> 2. derecede zıt, 4/8/12. derecede güçlenir
-      const phi = theta * 0.017453292519943295; // radyan (krank açısı)
-      const hAmp = (0.14 + 0.34 * effLoad) * (0.32 + 0.68 * rpmNorm) * (0.25 + 0.75 * this.running);
-      const wailWeight = Math.max(0, (rpmNorm - 0.32) / 0.68);
-      const o1 = Math.sin(phi) * 0.10 * rough;
-      const o2L = Math.sin(2 * phi) * (0.36 - 0.14 * rpmNorm);
-      const o2R = Math.sin(2 * phi - 1.5707963) * (0.36 - 0.14 * rpmNorm);
-      const o4 = Math.sin(4 * phi) * (0.58 + 0.18 * effLoad);
-      const o6 = Math.sin(6 * phi + 0.4) * (0.16 + 0.20 * effLoad) * rpmNorm;
-      const o8 = Math.sin(8 * phi + 0.2) * (0.22 + 0.38 * wailWeight) * (0.5 + 0.5 * effLoad);
-      const o12 = Math.sin(12 * phi) * (0.10 + 0.34 * wailWeight * wailWeight) * effLoad;
+      this.rIdx = (this.rIdx + 1) & rMask;
 
-      bank0 += (o1 + o2L + o4 + o6 + o8 + o12) * hAmp;
-      bank1 += (o1 + o2R + o4 - o6 * 0.5 + o8 + o12) * hAmp;
-
-      // Overrun / gaz kesmede egzoz patlamaları (crackle & burble)
+      // Overrun (yüksek devirde gaz kesince sıcak Inconel manifold içinde yanma patlamaları)
       if (this.overrunEnergy > 0.005) {
-        this.overrunEnergy *= 1 - invSr * 1.15;
+        this.overrunEnergy *= 1 - invSr * 1.25;
         this.popCooldown -= invSr;
-        const offGas = this.throttle < 0.12 && rpm > 2100 && this.running > 0.5;
-        if (offGas && this.popCooldown <= 0) {
-          if (Math.abs(this.rnd()) < 0.018 * this.overrunEnergy * (0.5 + rpmNorm)) {
+        if (this.throttle < 0.11 && rpm > 2100 && this.running > 0.5 && this.popCooldown <= 0) {
+          if (Math.abs(this.rnd()) < 0.022 * this.overrunEnergy * (0.45 + rpmNorm)) {
             const side = this.rnd() > 0 ? 1 : 0;
-            this.popEnv[side] = 0.75 + Math.abs(this.rnd()) * 0.9;
-            this.popPhase[side] = 0;
-            this.popFreq[side] = 145 + Math.abs(this.rnd()) * 170;
-            this.popCooldown = 0.045 + Math.abs(this.rnd()) * 0.13;
+            this.popEnv[side] = Math.min(1.15, this.popEnv[side] + 0.55 + Math.abs(this.rnd()) * 0.55);
+            this.popCooldown = 0.038 + Math.abs(this.rnd()) * 0.125;
           }
         }
       }
-      for (let s = 0; s < 2; s++) {
-        if (this.popEnv[s] > 0.002) {
-          this.popPhase[s] += pi2 * this.popFreq[s] * invSr;
-          const popSig = this.popEnv[s] * (Math.sin(this.popPhase[s]) * 0.7 + (s ? this.nLow1 : this.nLow0) * 1.25);
-          if (s) bank1 += popSig * 1.15;
-          else bank0 += popSig * 1.15;
-          this.popEnv[s] *= 1 - invSr * 52;
+      for (let b = 0; b < 2; b++) {
+        if (this.popEnv[b] > 0.002) {
+          const wn = b ? jetAc1 : jetAc0;
+          this.popLp[b] += (wn - this.popLp[b]) * 0.14;
+          const popSig = this.popEnv[b] * (this.popLp[b] * 1.45 + wn * 0.50);
+          if (b) sumB1 += popSig;
+          else sumB0 += popSig;
+          this.popEnv[b] *= 1 - invSr * 36;
         }
       }
 
-      // Banka başı eşit uzunluklu Inconel manifold dalga kılavuzu + turbo türbin doygunluğu
-      const drive = 0.85 + effLoad * 1.15 + boostNorm * 0.45;
-      const hDel0 = this.hBuf0[(this.hIdx - this.hDelay0) & hMask];
-      const hDel1 = this.hBuf1[(this.hIdx - this.hDelay1) & hMask];
-      this.hLp0 += (hDel0 - this.hLp0) * 0.46;
-      this.hLp1 += (hDel1 - this.hLp1) * 0.46;
+      // Kollektör ortalama basıncını (DC) süz -> yalnızca akustik basınç dalgasını koru
+      const ac0 = sumB0 - this.colDcX0 + 0.994 * this.colDcY0;
+      this.colDcX0 = sumB0; this.colDcY0 = ac0;
+      const ac1 = sumB1 - this.colDcX1 + 0.994 * this.colDcY1;
+      this.colDcX1 = sumB1; this.colDcY1 = ac1;
 
-      // Asimetrik akustik şok dikleşmesi (egzoz gazı non-lineerliği)
-      const pre0 = (bank0 + this.hLp0 * 0.30) * drive;
-      const pre1 = (bank1 + this.hLp1 * 0.30) * drive;
-      const hdr0 = Math.tanh(pre0 + 0.12 * pre0 * pre0);
-      const hdr1 = Math.tanh(pre1 + 0.12 * pre1 * pre1);
-      this.hBuf0[this.hIdx] = hdr0;
-      this.hBuf1[this.hIdx] = hdr1;
-      this.hIdx = (this.hIdx + 1) & hMask;
+      // 4-1 kollektör yansıma geri beslemesi
+      this.colRef0 += (ac0 * 0.22 - this.colRef0) * 0.30;
+      this.colRef1 += (ac1 * 0.22 - this.colRef1) * 0.30;
 
-      // X-Pipe çapraz birleşim + çift titanyum son susturucu / egzoz ucu rezonatörü
-      const xIn0 = hdr0 * 0.64 + hdr1 * 0.36;
-      const xIn1 = hdr1 * 0.64 + hdr0 * 0.36;
-      const tDel0 = this.tBuf0[(this.tIdx - this.tDelay0) & tMask];
-      const tDel1 = this.tBuf1[(this.tIdx - this.tDelay1) & tMask];
-      this.tLp0 += (tDel0 - this.tLp0) * 0.40;
-      this.tLp1 += (tDel1 - this.tLp1) * 0.40;
-      const tail0 = Math.tanh(xIn0 + this.tLp0 * 0.24);
-      const tail1 = Math.tanh(xIn1 + this.tLp1 * 0.24);
-      this.tBuf0[this.tIdx] = tail0;
-      this.tBuf1[this.tIdx] = tail1;
+      // Kızgın Inconel boru içi doğrusal olmayan şok dikleşmesi (tam gazda metalik Ferrari yırtılması)
+      const drv = 0.72 + 0.88 * effLoad + 0.32 * boostNorm;
+      const dh0 = ac0 - this.prevHdr0; this.prevHdr0 = ac0;
+      const dh1 = ac1 - this.prevHdr1; this.prevHdr1 = ac1;
+      const pre0 = (ac0 + 0.52 * (0.35 + effLoad) * ac0 * dh0 + 0.26 * (ac0 * ac0 - 0.12)) * drv;
+      const pre1 = (ac1 + 0.52 * (0.35 + effLoad) * ac1 * dh1 + 0.26 * (ac1 * ac1 - 0.12)) * drv;
+      const hdr0 = Math.tanh(pre0);
+      const hdr1 = Math.tanh(pre1);
+
+      // Çift IHI Turbo türbin empedansı (sıcak/tok alt-orta) + Wastegate/Valf bypass yolu (parlak/yırtıcı)
+      this.turbLp0 += (hdr0 - this.turbLp0) * turbCut;
+      this.turbLp1 += (hdr1 - this.turbLp1) * turbCut;
+
+      const post0 = this.turbLp0 * (1.08 - 0.30 * valveOpen) + hdr0 * (0.30 + 0.78 * valveOpen);
+      const post1 = this.turbLp1 * (1.08 - 0.30 * valveOpen) + hdr1 * (0.30 + 0.78 * valveOpen);
+
+      // Arka susturucu çapraz birleşimi (düz krank 4./8./12. derecelerin yapıcı toplanması)
+      const x0 = post0 * 0.62 + post1 * 0.38;
+      const x1 = post1 * 0.62 + post0 * 0.38;
+
+      // Çift yüksek çıkışlı egzoz ucu dalga kılavuzu (açık uç ters fazlı alçak geçiren yansıma)
+      const td0 = this.tBuf0[(this.tIdx - tDel0) & tMask];
+      const td1 = this.tBuf1[(this.tIdx - tDel1) & tMask];
+      this.tailLp0 += (td0 - this.tailLp0) * 0.28;
+      this.tailLp1 += (td1 - this.tailLp1) * 0.28;
+      const tw0 = Math.tanh(x0 - this.tailLp0 * 0.26);
+      const tw1 = Math.tanh(x1 - this.tailLp1 * 0.26);
+      this.tBuf0[this.tIdx] = tw0;
+      this.tBuf1[this.tIdx] = tw1;
       this.tIdx = (this.tIdx + 1) & tMask;
 
-      // SF90 "Hot-Tube" akustik rezonatör kanalı (3200+ d/d'de metalik Ferrari tınısını öne çıkarır)
-      const htFreq = Math.min(this.sr * 0.18, 1220 + rpmNorm * 580);
-      const htF = 2 * Math.sin(Math.PI * htFreq * invSr);
-      const htQ = 0.42;
-      this.svfLow0 += htF * this.svfBand0;
-      const htH0 = hdr0 - this.svfLow0 - htQ * this.svfBand0;
-      this.svfBand0 += htF * htH0;
+      // Açık boru ucu akustik radyasyonu (gövde basıncı + zaman türevi darbe keskinliği)
+      const rad0 = tw0 * 0.58 + (tw0 - this.prevT0) * 1.05;
+      const rad1 = tw1 * 0.58 + (tw1 - this.prevT1) * 1.05;
+      this.prevT0 = tw0; this.prevT1 = tw1;
 
-      this.svfLow1 += htF * this.svfBand1;
-      const htH1 = hdr1 - this.svfLow1 - htQ * this.svfBand1;
-      this.svfBand1 += htF * htH1;
+      // Gövde formantları ve SF90 çift modlu "Hot-Tube" akustik rezonatör kanalı
+      this.mufL0 += mufF * this.mufB0;
+      this.mufB0 += mufF * (tw0 - this.mufL0 - 0.65 * this.mufB0);
+      this.mufL1 += mufF * this.mufB1;
+      this.mufB1 += mufF * (tw1 - this.mufL1 - 0.65 * this.mufB1);
 
-      const htMix = (0.08 + 0.36 * Math.max(0, rpmNorm - 0.28) * (0.4 + 0.6 * effLoad));
+      this.midL0 += midF * this.midB0;
+      this.midB0 += midF * (x0 - this.midL0 - 0.54 * this.midB0);
+      this.midL1 += midF * this.midB1;
+      this.midB1 += midF * (x1 - this.midL1 - 0.54 * this.midB1);
 
-      // Mekanik zincir/supap vızıltısı + GDI tıklaması
-      const mechLayer = (mechTick * 0.095 * (1 - 0.55 * rpmNorm)) + (mechNoise * 0.055 * rpmNorm);
+      this.ht1L0 += ht1F * this.ht1B0;
+      this.ht1B0 += ht1F * (hdr0 - this.ht1L0 - 0.38 * this.ht1B0);
+      this.ht1L1 += ht1F * this.ht1B1;
+      this.ht1B1 += ht1F * (hdr1 - this.ht1L1 - 0.38 * this.ht1B1);
 
-      // SF90 Hibrit MGU-K elektrik motoru ince uğultusu (150 kW aksiyal akılı motor dokusu)
-      const mguFreq = 160 + rpm * 0.235;
-      this.mguPhase += pi2 * mguFreq * invSr;
-      if (this.mguPhase > pi2) this.mguPhase -= pi2;
-      const mguGain = 0.014 * this.running * (0.25 + 0.75 * effLoad) * Math.min(1, rpm / 1800);
-      const mguSig = (Math.sin(this.mguPhase) + 0.35 * Math.sin(this.mguPhase * 2)) * mguGain;
+      this.ht2L0 += ht2F * this.ht2B0;
+      this.ht2B0 += ht2F * (hdr0 - this.ht2L0 - 0.42 * this.ht2B0);
+      this.ht2L1 += ht2F * this.ht2B1;
+      this.ht2B1 += ht2F * (hdr1 - this.ht2L1 - 0.42 * this.ht2B1);
 
-      // Son stereo karışım + DC engelleyici
-      const rawL = (tail0 + this.svfBand0 * htMix + mechLayer + mguSig) * alive;
-      const rawR = (tail1 + this.svfBand1 * htMix + mechLayer + mguSig) * alive;
+      const htMix = (0.14 + 0.58 * valveOpen) * (0.35 + 0.65 * effLoad);
 
-      const outL = rawL - this.dcX0 + 0.996 * this.dcY0;
-      this.dcX0 = rawL; this.dcY0 = outL;
-      const outR = rawR - this.dcX1 + 0.996 * this.dcY1;
-      this.dcX1 = rawR; this.dcY1 = outR;
+      // Egzoz gazı çıkış jeti düşük-orta frekanslı rüzgar/göğüs kükremesi
+      const plumeGain = (0.04 + 0.18 * effLoad + 0.15 * rpmNorm) * (0.35 + 0.65 * effLoad);
+      const exRawL = rad0 + this.mufB0 * 0.45 + this.midB0 * 0.30 + (this.ht1B0 * 0.72 + this.ht2B0 * 0.58) * htMix + plumeAc0 * plumeGain;
+      const exRawR = rad1 + this.mufB1 * 0.45 + this.midB1 * 0.30 + (this.ht1B1 * 0.72 + this.ht2B1 * 0.58) * htMix + plumeAc1 * plumeGain;
 
-      L[i] = outL * 0.68;
-      R[i] = outR * 0.68;
+      // 2 kutuplu viskotermal boru/hava sönümlemesi (yapay cızırtıyı yok eder, 1.2-5 kHz ısırığını korur)
+      this.viscLp0 += (exRawL - this.viscLp0) * viscC;
+      this.viscLp0b += (this.viscLp0 - this.viscLp0b) * viscC;
+      this.viscLp1 += (exRawR - this.viscLp1) * viscC;
+      this.viscLp1b += (this.viscLp1 - this.viscLp1b) * viscC;
+
+      // --- MOTOR BÖLMESİ KAYNAKLARI (Egzoz borusundan geçmeden doğrudan havaya yayılır) ---
+      // 1) Karbon emme manifoldu Helmholtz kükremesi + gaz kelebeği ani açılış homurtusu
+      this.inL0 += inF * this.inB0;
+      this.inB0 += inF * (inExc0 - this.inL0 - 0.50 * this.inB0);
+      this.inL1 += inF * this.inB1;
+      this.inB1 += inF * (inExc1 - this.inL1 - 0.50 * this.inB1);
+      const inMix = (0.13 + 0.14 * this.stabEnv) * effThr * (0.45 + 0.55 * rpmNorm);
+
+      // 2) 350 bar GDI enjektör & parmak takipçili supap mekanik tıkırtısı (rölantide kuru Ferrari dokusu)
+      const mechIdleGain = 0.085 * (1 - 0.72 * rpmNorm) * (0.25 + 0.75 * this.running);
+      const mechSig = mechSum * mechIdleGain;
+
+      // 3) Çift IHI Turbo aero-ıslık (dar bant türbülanslı hava akışı + mikro FM pervane, asla saf bip değil)
+      const bSq = boostNorm * boostNorm;
+      this.tbpL0 += tbpF0 * this.tbpB0;
+      this.tbpB0 += tbpF0 * (w0 - this.tbpL0 - 0.065 * this.tbpB0);
+      this.tbpL1 += tbpF1 * this.tbpB1;
+      this.tbpB1 += tbpF1 * (w1 - this.tbpL1 - 0.065 * this.tbpB1);
+
+      this.impPh0 += pi2 * turboFreq0 * (1 + 0.008 * jetAc0) * invSr;
+      if (this.impPh0 > pi2) this.impPh0 -= pi2;
+      this.impPh1 += pi2 * turboFreq1 * (1 + 0.008 * jetAc1) * invSr;
+      if (this.impPh1 > pi2) this.impPh1 -= pi2;
+
+      const turboAirGain = 0.042 * bSq;
+      const turboToneGain = 0.011 * bSq * boostNorm;
+      const turboL = (this.tbpB0 * turboAirGain + Math.sin(this.impPh0) * turboToneGain) * alive;
+      const turboR = (this.tbpB1 * turboAirGain + Math.sin(this.impPh1) * turboToneGain) * alive;
+
+      // 4) Gaz bırakmada elektronik diverter tahliyesi + hafif fabrika çıkışı kompresör dalgalanması
+      let divSig = 0;
+      if (this.diverterEnv > 0.003) {
+        this.divL += divF * this.divB;
+        this.divB += divF * (w0 - this.divL - 0.36 * this.divB);
+        this.diverterPh += pi2 * 24 * invSr;
+        const flutter = 0.68 + 0.32 * Math.sin(this.diverterPh);
+        divSig = this.divB * this.diverterEnv * flutter * 0.24;
+        this.diverterEnv *= 1 - invSr * 7.8;
+      }
+
+      // 5) SF90 Hibrit 150 kW MGU-K aksiyal akılı elektrik motoru ince uğultusu
+      const mguFreq = 185 + rpm * 0.245;
+      this.mguPh += pi2 * mguFreq * invSr;
+      if (this.mguPh > pi2) this.mguPh -= pi2;
+      const mguGain = 0.010 * this.running * (0.25 + 0.75 * effLoad) * Math.min(1, rpm / 1600);
+      const mguSig = (Math.sin(this.mguPh) + 0.30 * Math.sin(this.mguPh * 2)) * mguGain;
+
+      // Toplam stereo karışım + DC engelleyici + yumuşak koruma (asla sert kırpma yapmaz)
+      const gainStage = 0.88 - 0.34 * rpmNorm + 0.26 * effLoad;
+      const totL = (this.viscLp0b * gainStage + this.inB0 * inMix + mechSig + turboL + divSig + mguSig) * alive;
+      const totR = (this.viscLp1b * gainStage + this.inB1 * inMix + mechSig + turboR + divSig + mguSig) * alive;
+
+      const outL = totL - this.outDcX0 + 0.996 * this.outDcY0;
+      this.outDcX0 = totL; this.outDcY0 = outL;
+      const outR = totR - this.outDcX1 + 0.996 * this.outDcY1;
+      this.outDcX1 = totR; this.outDcY1 = outR;
+
+      L[i] = Math.tanh(outL) * 0.88;
+      R[i] = Math.tanh(outR) * 0.88;
     }
   }
 }
 
-// Prosedürel stereo dış mekân / dyno odası erken yansıma yanıtı (harici dosya gerektirmez)
+// Prosedürel stereo arka tampon / dyno odası erken yansıma yanıtı (harici dosya gerektirmez)
 function createAcousticIR(ctx) {
   const sr = ctx.sampleRate;
-  const len = Math.round(sr * 0.42);
+  const len = Math.round(sr * 0.38);
   const buf = ctx.createBuffer(2, len, sr);
-  let seed = 918273;
+  let seed = 154908;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 1073741823.5) - 1;
 
   for (let ch = 0; ch < 2; ch++) {
@@ -380,15 +615,15 @@ function createAcousticIR(ctx) {
     let lp = 0;
     for (let i = 0; i < len; i++) {
       const t = i / sr;
-      // Zemin/asfalt ve uzak duvar yansıma sönümü
-      const env = Math.exp(-t * 11.5);
-      lp += (rnd() - lp) * (0.35 * Math.exp(-t * 4) + 0.08);
-      d[i] = lp * env * 0.32;
+      // Asfalt zemini + yan duvar + motor bölmesi doğal akustik sönümü
+      const env = Math.exp(-t * 13.5);
+      lp += (rnd() - lp) * (0.38 * Math.exp(-t * 5) + 0.06);
+      d[i] = lp * env * 0.28;
     }
-    // Belirgin erken yansımalar (asfalt ve yan duvarlar)
+    // Gerçekçi erken yansıma gecikmeleri (asfalt ~3.5 ms, arka difüzör ~6.5 ms, yan duvarlar ~15-35 ms)
     const taps = ch === 0
-      ? [[0.0068, 0.55], [0.0145, -0.36], [0.0242, 0.25], [0.0390, 0.18]]
-      : [[0.0074, 0.52], [0.0158, 0.34], [0.0265, -0.24], [0.0415, 0.17]];
+      ? [[0.0034, 0.42], [0.0069, -0.34], [0.0148, 0.28], [0.0255, -0.20], [0.0385, 0.14]]
+      : [[0.0037, 0.40], [0.0074, 0.32], [0.0161, -0.26], [0.0274, 0.19], [0.0412, -0.13]];
     for (const [sec, g] of taps) {
       const idx = Math.round(sec * sr);
       if (idx < len) d[idx] += g;
@@ -399,7 +634,6 @@ function createAcousticIR(ctx) {
 
 export function createAudio() {
   let ctx = null, n = null, on = false, building = null;
-  let prevLoad = 0, cool = 0;
 
   const set = (p, v, tc = 0.03) => p.setTargetAtTime(v, ctx.currentTime, tc);
 
@@ -416,42 +650,43 @@ export function createAudio() {
       return x;
     };
 
-    // Ana çıkış + şeffaf mastering kompresörü
+    // Ana çıkış + şeffaf dinamik koruyucu kompresör
     const master = gain(0);
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -9;
-    comp.knee.value = 14;
-    comp.ratio.value = 4.5;
-    comp.attack.value = 0.004;
-    comp.release.value = 0.11;
+    comp.threshold.value = -8;
+    comp.knee.value = 12;
+    comp.ratio.value = 3.8;
+    comp.attack.value = 0.005;
+    comp.release.value = 0.10;
     master.connect(comp).connect(ctx.destination);
 
-    // Sabit fiziksel egzoz gövde formantları (devirle kaymayan gerçek boru/susturucu akustiği)
-    const hp = filt('highpass', 38, 0.7);
-    const subBody = filt('peaking', 112, 1.05, 4.5);   // Göğüs vuran alt egzoz dolgunluğu
-    const midBark = filt('peaking', 345, 1.25, 3.0);   // Orta devir agresif hırıltı
-    const mudCut = filt('peaking', 620, 1.3, -2.6);    // Yapay kutu/karton tınısı temizliği
-    const rasp = filt('peaking', 1280, 1.5, 2.5);      // Inconel metalik yırtılma
-    const wail = filt('peaking', 2650, 1.7, 1.0);      // 5000-8000 d/d Ferrari çığlığı
-    const airLp = filt('lowpass', 3200, 0.75);
-    const engGain = gain(0.75);
+    // Sabit fiziksel egzoz / mikrofon perspektifi ton şekillendirmesi (devirle kaymaz)
+    const hp = filt('highpass', 34, 0.7);
+    const chest = filt('peaking', 115, 0.95, 3.4);   // Egzoz göğüs vuruşu
+    const boxCut = filt('peaking', 540, 1.2, -2.2);  // Yapay kutu/karton tınısı temizliği
+    const inconel = filt('peaking', 1420, 1.35, 2.2); // Inconel metalik yırtılma
+    const airShelf = filt('highshelf', 4800, 0.7, -1.8); // Doğal dış mekân yüksek frekans yumuşaması
 
-    hp.connect(subBody).connect(midBark).connect(mudCut).connect(rasp).connect(wail).connect(airLp).connect(engGain);
+    hp.connect(chest).connect(boxCut).connect(inconel).connect(airShelf);
 
-    // Kuru (direct) + Prosedürel mekân yankısı (early reflections)
-    const dryGain = gain(0.88);
+    // Kuru (direct) + Prosedürel mekân erken yansımaları (wet)
+    const dryGain = gain(0.86);
     const wetGain = gain(0.24);
-    const wetHp = filt('highpass', 150, 0.7);
+    const wetHp = filt('highpass', 140, 0.7);
     const conv = ctx.createConvolver();
     conv.buffer = createAcousticIR(ctx);
 
-    engGain.connect(dryGain).connect(master);
-    engGain.connect(wetHp).connect(conv).connect(wetGain).connect(master);
+    airShelf.connect(dryGain).connect(master);
+    airShelf.connect(wetHp).connect(conv).connect(wetGain).connect(master);
 
-    // Motor sentezleyici düğümü: Önce AudioWorklet dene, desteklenmezse ScriptProcessor yedeği kullan
+    // AudioWorklet (ayrı ses iş parçacığı) + güvenli olmayan bağlamlar için ScriptProcessor yedeği
     const opts = {
       redline: S.REDLINE,
       idle: S.IDLE,
+      evo: S.VT.EVO,
+      evc: S.VT.EVC,
+      ivo: S.VT.IVO,
+      ivc: S.VT.IVC,
       cyls: CYL.map(c => ({ bank: c.bank, fire: c.fire, n: c.n })),
     };
 
@@ -460,11 +695,11 @@ export function createAudio() {
 
     if (ctx.audioWorklet && typeof Blob !== 'undefined') {
       try {
-        const code = `${SF90DSP.toString()}
-class SF90EngineProcessor extends AudioWorkletProcessor {
+        const code = `${SF90PhysicsDSP.toString()}
+class SF90PhysicsProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
-    this.dsp = new SF90DSP(sampleRate, options.processorOptions || {});
+    this.dsp = new SF90PhysicsDSP(sampleRate, options.processorOptions || {});
     this.port.onmessage = e => this.dsp.setState(e.data);
   }
   process(inputs, outputs) {
@@ -473,7 +708,7 @@ class SF90EngineProcessor extends AudioWorkletProcessor {
     return true;
   }
 }
-registerProcessor('sf90-engine-processor', SF90EngineProcessor);`;
+registerProcessor('sf90-physics-processor', SF90PhysicsProcessor);`;
         const blob = new Blob([code], { type: 'application/javascript' });
         const url = URL.createObjectURL(blob);
         try {
@@ -481,7 +716,7 @@ registerProcessor('sf90-engine-processor', SF90EngineProcessor);`;
         } finally {
           URL.revokeObjectURL(url);
         }
-        engineNode = new AudioWorkletNode(ctx, 'sf90-engine-processor', {
+        engineNode = new AudioWorkletNode(ctx, 'sf90-physics-processor', {
           numberOfInputs: 0,
           numberOfOutputs: 1,
           outputChannelCount: [2],
@@ -494,7 +729,7 @@ registerProcessor('sf90-engine-processor', SF90EngineProcessor);`;
     }
 
     if (!engineNode) {
-      const dsp = new SF90DSP(ctx.sampleRate, opts);
+      const dsp = new SF90PhysicsDSP(ctx.sampleRate, opts);
       const sp = ctx.createScriptProcessor(1024, 0, 2);
       sp.onaudioprocess = ev => {
         dsp.render(ev.outputBuffer.getChannelData(0), ev.outputBuffer.getChannelData(1), ev.outputBuffer.length);
@@ -504,55 +739,7 @@ registerProcessor('sf90-engine-processor', SF90EngineProcessor);`;
     }
 
     engineNode.connect(hp);
-
-    // Beyaz gürültü tamponu (emme, çift turbo hava akışı ve tahliye/flutter için)
-    const noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-    const nd = noiseBuf.getChannelData(0);
-    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-
-    const makeNoise = (type, f, q, toConv = false) => {
-      const s = ctx.createBufferSource();
-      s.buffer = noiseBuf; s.loop = true;
-      const flt = filt(type, f, q);
-      const g = gain(0);
-      s.connect(flt).connect(g).connect(master);
-      if (toConv) g.connect(wetHp);
-      s.start();
-      return { f: flt, g };
-    };
-
-    // Çift IHI turbo pervane ıslığı (sağ/sol turbo arasında doğal mikro frekans farkı)
-    const turboOsc1 = ctx.createOscillator();
-    const turboOsc2 = ctx.createOscillator();
-    turboOsc1.type = 'sine';
-    turboOsc2.type = 'sine';
-    const turboWhistle = gain(0);
-    turboOsc1.connect(turboWhistle);
-    turboOsc2.connect(turboWhistle);
-    turboWhistle.connect(master);
-    turboOsc1.start();
-    turboOsc2.start();
-
-    const turboAir = makeNoise('bandpass', 2800, 4.2, true);
-    const intake = makeNoise('bandpass', 360, 1.5, false);
-
-    // Gaz kesilince diverter / blow-off + 26 Hz hafif turbo flutter modülasyonu
-    const gate = makeNoise('bandpass', 2150, 1.5, true);
-    const flutterGate = gain(1);
-    const flutterLfo = ctx.createOscillator();
-    const flutterDepth = gain(0.32);
-    flutterLfo.frequency.value = 26;
-    flutterLfo.connect(flutterDepth).connect(flutterGate.gain);
-    flutterLfo.start();
-    gate.g.disconnect();
-    gate.g.connect(flutterGate).connect(master);
-    flutterGate.connect(wetHp);
-
-    n = {
-      master, subBody, midBark, rasp, wail, airLp, engGain,
-      turboOsc1, turboOsc2, turboWhistle, turboAir, intake, gate,
-      postState, engineNode,
-    };
+    n = { master, chest, inconel, postState, engineNode };
   }
 
   return {
@@ -566,7 +753,7 @@ registerProcessor('sf90-engine-processor', SF90EngineProcessor);`;
         on = !on;
         if (on) {
           await ctx.resume();
-          set(n.master.gain, 0.72, 0.08);
+          set(n.master.gain, 0.78, 0.07);
         } else {
           set(n.master.gain, 0, 0.045);
           setTimeout(() => { if (!on && ctx && ctx.state === 'running') ctx.suspend(); }, 220);
@@ -584,9 +771,10 @@ registerProcessor('sf90-engine-processor', SF90EngineProcessor);`;
       const rpm = Math.max(0, st.rpm);
       const load = st.load;
       const rpmNorm = Math.min(1, rpm / S.REDLINE);
-      const alive = Math.min(1, rpm / 380);
 
-      // DSP çekirdeğini mevcut simülasyon verileriyle besle
+      // sim.js Wiebe termodinamik çevriminden gerçek egzoz supabı açılış basıncını (pEvo) oku
+      const pEvo = st.cyc && st.cyc.p ? st.cyc.p[S.VT.EVO] : (2.8 + 7.2 * load * (1 + 0.45 * st.boost));
+
       n.postState({
         rpm,
         load,
@@ -594,46 +782,15 @@ registerProcessor('sf90-engine-processor', SF90EngineProcessor);`;
         boost: st.boost,
         turboRpm: st.turboRpm,
         vvtE: st.vvtE,
+        vvtI: st.vvtI,
+        pEvo,
         running: st.running,
         limiter: st.limiter,
       });
 
-      // Sabit egzoz formantlarını yük ve devire göre dinamik aç/kapa
-      set(n.subBody.gain, 3.2 + load * 3.8 + (1 - rpmNorm) * 1.4, 0.04);
-      set(n.midBark.gain, 2.0 + load * 2.8, 0.04);
-      set(n.rasp.gain, 1.2 + 7.2 * load * Math.pow(rpmNorm, 0.85), 0.035);
-      set(n.wail.gain, Math.max(0, (rpmNorm - 0.36) * 1.65) * (2.5 + 5.5 * load), 0.04);
-      set(n.airLp.frequency, 2100 + rpmNorm * 4200 + load * 3000, 0.035);
-      set(n.engGain.gain, alive * (0.58 + 0.34 * load + 0.16 * rpmNorm), 0.03);
-
-      // Çift turbo pervane ıslığı + basınçlı hava akışı
-      const b = Math.max(0, st.boost) / 1.35;
-      const tf = 1320 + st.turboRpm * 0.031;
-      set(n.turboOsc1.frequency, tf, 0.05);
-      set(n.turboOsc2.frequency, tf * 1.0075, 0.05); // iki bağımsız turbo arasında hafif faz kayması
-      set(n.turboWhistle.gain, alive * 0.015 * b * b, 0.07);
-
-      set(n.turboAir.f.frequency, 1750 + st.turboRpm * 0.034, 0.05);
-      set(n.turboAir.g.gain, alive * 0.17 * b * b, 0.07);
-
-      // Karbon emme manifoldu hava emiş kükremesi
-      set(n.intake.f.frequency, 240 + rpmNorm * 560 + load * 160, 0.04);
-      set(n.intake.g.gain, alive * 0.11 * load * (0.35 + 0.65 * rpmNorm), 0.04);
-
-      // Yüksek basınçta gaz bırakıldığında diverter + flutter tahliyesi
-      cool -= dt;
-      if (prevLoad - load > 0.065 && st.boost > 0.38 && cool <= 0) {
-        const g = n.gate.g.gain;
-        const t = ctx.currentTime;
-        const peak = 0.28 * Math.min(1.1, b);
-        g.cancelScheduledValues(t);
-        g.setValueAtTime(0, t);
-        g.linearRampToValueAtTime(peak, t + 0.018);
-        g.setTargetAtTime(0, t + 0.055, 0.095);
-        set(n.gate.f.frequency, 1900 + b * 950, 0.02);
-        cool = 0.42;
-      }
-      prevLoad = load;
+      // Egzoz gövde EQ'sunu yük ve devirle hafifçe canlı tut
+      set(n.chest.gain, 2.6 + load * 2.8 + (1 - rpmNorm) * 1.4, 0.04);
+      set(n.inconel.gain, 0.8 + 4.4 * load * Math.pow(rpmNorm, 0.8), 0.04);
     },
   };
 }
