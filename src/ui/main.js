@@ -1,0 +1,64 @@
+import { $ } from './dom.js';
+import { initLayout } from './layout.js';
+import { initConsole } from './console.js';
+import { initView } from './view.js';
+import { initCharts } from './charts.js';
+import { createAudio } from '../audio.js';
+
+const q = new URLSearchParams(location.search);
+if (q.get('theme')) document.documentElement.dataset.theme = q.get('theme');
+document.body.classList.add('booting');
+let app = null;
+const layout = initLayout(() => app);
+const bar = $('#loadbar'), msg = $('#loadmsg');
+const NAMES = { block: 'Blok ve karter', crank: 'Krank ve pistonlar', timing: 'Zincir ve supaplar', mgu: 'MGU-K ve volan', heads: 'Silindir kafaları', air: 'Turbolar ve emme' };
+
+async function boot() {
+  msg.textContent = 'Grafik kütüphanesi yükleniyor'; bar.value = .04;
+  const [{ createApp }, { createFx }] = await Promise.all([import('../app.js'), import('../fx.js')]);
+  bar.value = .12;
+  const opt = { onProgress: (f, m) => { bar.value = .12 + f * .86; msg.textContent = m ? `${NAMES[m] || m} kuruluyor` : 'Sahne hazırlanıyor'; } };
+  if (q.get('mods')) opt.mods = q.get('mods').split(',');
+  if (q.get('shot')) { opt.preserve = true; opt.pixelRatio = 1; }
+  const a = await createApp($('#stage'), opt);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) a.st.paused = true;
+  const audio = createAudio(), fx = createFx(a);
+  app = window.app = a;
+  const consoleUI = initConsole(a, audio), view = initView(a, fx), charts = initCharts(a);
+  a.on('view', id => { document.body.dataset.view = typeof id === 'string' ? id : 'kesit'; });
+  if (reduced) consoleUI.setPause(true);
+  $('#loading').hidden = true; document.body.classList.remove('booting');
+  layout.fit(); a.setView('genel', false);
+  if (a.errors.length) { const p = document.createElement('p'); p.className = 'warn'; p.setAttribute('role', 'status'); p.textContent = `Bazı parçalar yüklenemedi (${a.errors.map(e => NAMES[e.split(':')[0]] || e.split(':')[0]).join(', ')}). Sayfayı yenilemeyi dene.`; document.body.append(p); }
+
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = e.target, typing = t.matches?.('input[type=search], input[type=text], textarea');
+    if (e.key === 'Escape') { view.select(null); return; }
+    if (typing) return;
+    if (e.key === ' ' && !t.closest?.('button, input, [role=button]')) { e.preventDefault(); consoleUI.togglePause(); }
+    else if (/^[1-8]$/.test(e.key)) view.go(view.viewIds[e.key - 1]);
+  });
+
+  // döngü
+  let prev = 0, acc = 1, raf = 0, frames = 0;
+  const loop = now => {
+    raf = requestAnimationFrame(loop);
+    const dt = prev ? Math.min(.05, (now - prev) / 1000) : .016; prev = now;
+    a.tick(dt); fx.update(dt); consoleUI.frame(); charts.frame(); audio.update(a.st, dt);
+    if ((acc += dt) > .066) { acc = 0; consoleUI.update(); charts.update(); }
+    if (++frames === 2) { window.READY = true; if (q.get('shot')) cancelAnimationFrame(raf); } // ekran görüntüsü: döngüyü dondur
+  };
+  // tick içindeki çizim fx güncellemesinden önce olduğundan fx'i bir kare önceden hazırla
+  fx.update(0);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; audio.suspend(); } else if (!raf) { prev = 0; raf = requestAnimationFrame(loop); audio.resume(); } });
+  raf = requestAnimationFrame(loop);
+
+  // geliştirme ve ekran görüntüsü parametreleri
+  if (q.get('mode')) a.setMode(q.get('mode'));
+  if (q.get('tab')) layout.show(q.get('tab'));
+  if (q.get('part')) view.select(a.registry.find(r => r.id === q.get('part')) || a.registry[0]);
+  if (q.get('theta')) { consoleUI.setPause(true); a.st.theta = +q.get('theta'); a.st.refresh(); }
+}
+boot().catch(e => { console.error(e); document.body.classList.add('failed'); $('#loadtitle').textContent = 'Motor açılamadı'; bar.hidden = true; msg.textContent = `Tarayıcında WebGL açık olmalı. Sayfayı yenileyip tekrar dene. Hata: ${e.message}`; });

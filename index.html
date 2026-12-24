@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SF90 Stradale V8 motoru</title>
+<meta name="claude:search" content="Ferrari SF90 Stradale'nin F154 FA V8 motorunun üç boyutlu, çalışan modeli. Kesit, röntgen ve patlatma görünümleri, parça bilgileri, ateşleme sırası, P-V diyagramı ve motor sesi var. Bağımsız bir eğitim modelidir, Ferrari S.p.A. ile bağlantılı değildir.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap">
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/","three-mesh-bvh":"./vendor/three-mesh-bvh.js","three-bvh-csg":"./vendor/three-bvh-csg.js"}}</script>
+</head>
+<body>
+<div id="stage" aria-label="Motorun üç boyutlu görünümü. Sürükleyerek döndür, tekerlek veya iki parmakla yakınlaştır."></div>
+
+<header id="head">
+  <h1>SF90 Stradale V8</h1>
+  <p>F154 FA, 3990 cc, 780 cv</p>
+</header>
+
+<div id="modes" class="seg" role="group" aria-label="Görünüş">
+  <button type="button" data-mode="tam" aria-pressed="true">Tam</button>
+  <button type="button" data-mode="kesit" aria-pressed="false">Kesit</button>
+  <button type="button" data-mode="rontgen" aria-pressed="false">Röntgen</button>
+</div>
+
+<div id="loading" role="status">
+  <p id="loadtitle">Motor hazırlanıyor</p>
+  <progress id="loadbar" max="1" value="0" aria-label="Yükleme"></progress>
+  <p id="loadmsg">Sayfa açılıyor</p>
+</div>
+
+<section id="console" aria-label="Sürüş kumandaları">
+  <div id="gauge" aria-label="Motor devri">
+    <div class="rev"><output id="rpm">3000</output><span>d/d</span></div>
+    <div class="bar" aria-hidden="true"><i id="rpmfill"></i><b></b></div>
+    <div class="ticks" aria-hidden="true"><span>0</span><span>2</span><span>4</span><span>6</span><span>8 bin</span></div>
+  </div>
+  <div class="drive">
+    <button type="button" id="gas" class="accent" aria-label="Gaza bas, basılı tut">Gaza bas</button>
+    <button type="button" id="run">Durdur</button>
+    <button type="button" id="sound" aria-pressed="false">Ses kapalı</button>
+  </div>
+  <div class="sliders">
+    <label>Devir <output id="rpmv"></output><input type="range" id="rpmr" min="900" max="8000" step="50" value="3000"></label>
+    <label>Yük <output id="loadv"></output><input type="range" id="loadr" min="0" max="100" step="1" value="70"></label>
+  </div>
+  <div class="sliders">
+    <label>Zaman <output id="tsv"></output><input type="range" id="tsr" min="0" max="1000" step="1" aria-label="Zaman ölçeği, 1/2000 ile gerçek hız arası"></label>
+    <div class="crank">
+      <button type="button" id="pause" aria-pressed="false">Duraklat</button>
+      <label>Krank açısı <output id="thv"></output><input type="range" id="thr" min="0" max="720" step="1" value="0"></label>
+    </div>
+  </div>
+</section>
+
+<aside id="panel" aria-label="Ayrıntılar">
+  <div role="tablist" id="tabs">
+    <button type="button" role="tab" data-tab="surus">Sürüş</button>
+    <button type="button" role="tab" data-tab="gorunus">Görünüş</button>
+    <button type="button" role="tab" data-tab="parcalar">Parçalar</button>
+    <button type="button" role="tab" data-tab="veriler">Veriler</button>
+    <button type="button" role="tab" data-tab="birebir">Birebir</button>
+  </div>
+  <div class="panes">
+    <div role="tabpanel" id="p-surus"></div>
+
+    <div role="tabpanel" id="p-gorunus" hidden>
+      <div id="cutbox" hidden>
+        <h2>Kesit</h2>
+        <div class="seg" role="group" aria-label="Kesit yönü">
+          <button type="button" data-axis="enine" aria-pressed="true">Enine</button>
+          <button type="button" data-axis="boyuna" aria-pressed="false">Boyuna</button>
+        </div>
+        <label>Kesit konumu<input type="range" id="cutr" min="0" max="1000" value="170"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="flow"> Gaz akışını göster</label>
+      <label>Patlatma <output id="exv">%0</output><input type="range" id="exr" min="0" max="100" value="0"></label>
+      <h2>Kamera</h2>
+      <div id="views" class="chips"></div>
+      <h2>Katmanlar</h2>
+      <div id="layers"></div>
+    </div>
+
+    <div role="tabpanel" id="p-parcalar" hidden>
+      <label>Parça ara<input type="search" id="q" autocomplete="off" placeholder="Örneğin piston"></label>
+      <p class="note" id="qnote">Modelde bir parçaya dokunarak da seçebilirsin.</p>
+      <ul id="parts"></ul>
+    </div>
+
+    <div role="tabpanel" id="p-veriler" hidden>
+      <dl id="live">
+        <div><dt>Güç</dt><dd><output id="d-pow">0</output> cv</dd></div>
+        <div><dt>Tork</dt><dd><output id="d-tq">0</output> Nm</dd></div>
+        <div><dt>Turbo basıncı</dt><dd><output id="d-boost">0</output> bar</dd></div>
+        <div><dt>Turbo devri</dt><dd><output id="d-trpm">0</output> d/d</dd></div>
+        <div><dt>Ort. piston hızı</dt><dd><output id="d-ps">0</output> m/s</dd></div>
+        <div><dt id="d-cp">Silindir 1 basıncı</dt><dd><output id="d-p">0</output> bar</dd></div>
+        <div><dt id="d-ct">Silindir 1 gaz sıcaklığı</dt><dd><output id="d-t">0</output> °C</dd></div>
+      </dl>
+      <p class="note">Model hesabı: tek bölgeli yanma modelinden gelir, ölçüm değildir.</p>
+      <h2>Ateşleme sırası</h2>
+      <svg id="fire" role="group" aria-label="Sekiz silindirin 720 derecelik zamanları"></svg>
+      <ul class="legend"><li class="s0">İş</li><li class="s1">Egzoz</li><li class="s2">Emme</li><li class="s3">Sıkıştırma</li></ul>
+      <h2 id="pvh">P-V diyagramı, silindir 1</h2>
+      <svg id="pv" role="img" aria-labelledby="pvh"></svg>
+      <h2>Tork ve güç</h2>
+      <svg id="tqc" role="img" aria-label="Devre göre tork"></svg>
+      <svg id="pwc" role="img" aria-label="Devre göre güç"></svg>
+      <p class="note">Dolu noktalar yayınlanmış veri: 6000 d/d'de 800 Nm, 7500 d/d'de 780 cv. Kesikli eğrinin geri kalanı kestirim. Halka, modelin şu anki çalışma noktası.</p>
+    </div>
+
+    <div role="tabpanel" id="p-birebir" hidden>
+      <h2>Ne kadar birebir?</h2>
+      <p>Bu model yayınlanmış teknik veriler, motor bölmesi fotoğrafları ve mühendislik kestirimiyle kuruldu. Fabrika çizimi kullanılmadı; bu yüzden ölçüsü ölçüsüne bir kopya değildir.</p>
+      <h3><span class="tag resmi">Yayınlanmış veri</span></h3>
+      <ul>
+        <li>90° V8, 3990 cc, çap x strok 88 x 82 mm, sıkıştırma 9,5:1</li>
+        <li>Düz krank, silindir başına 4 supap</li>
+        <li>Merkezi direkt enjektör, 350 bar</li>
+        <li>Zamanlama zinciri arkada, kuru karter</li>
+        <li>2 adet IHI twin-scroll turbo, elektronik wastegate, Inconel manifold</li>
+        <li>YASA MGU-K: 150 kW, 266 Nm</li>
+        <li>7500 d/d'de 780 cv, 6000 d/d'de 800 Nm, en yüksek 8000 d/d</li>
+      </ul>
+      <h3><span class="tag foto">Fotoğraftan</span></h3>
+      <ul>
+        <li>Emme plenumları ve karbon kapakları</li>
+        <li>Kırmızı külbütör kapakları</li>
+        <li>Zincir kapakları, yağ tankı, ısı kalkanları</li>
+      </ul>
+      <h3><span class="tag tahmin">Kestirim</span></h3>
+      <ul>
+        <li>Biyel boyu 143 mm, silindir aralığı 104 mm, muylu çapları</li>
+        <li>Supap çapları ve zamanlaması</li>
+        <li>Döküm biçimleri ve boru yolları</li>
+        <li>Ateşleme sırası ve silindir numaraları (ikincil kaynak)</li>
+        <li>Basınç, sıcaklık, turbo değerleri ve motor sesi</li>
+      </ul>
+      <p class="note">Ferrari S.p.A. ile bağlantılı değildir, bağımsız eğitim modelidir.</p>
+    </div>
+  </div>
+</aside>
+<button type="button" id="panelbtn" aria-controls="panel" aria-expanded="true">Paneli kapat</button>
+
+<div id="card" role="dialog" aria-labelledby="cname" hidden>
+  <h2 id="cname"></h2>
+  <span class="tag" id="ctag"></span>
+  <p id="cinfo"></p>
+  <div class="row">
+    <button type="button" id="ciso">Yalnız bunu göster</button>
+    <button type="button" id="cclose">Kapat</button>
+  </div>
+</div>
+<button type="button" id="isoback" hidden>Tüm parçaları göster</button>
+<div id="tip" hidden></div>
+
+<script type="module" src="./src/ui/main.js"></script>
+</body>
+</html>
