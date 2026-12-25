@@ -36,7 +36,7 @@ export async function createApp(host, {
   preserve = false,
   pixelRatio,
   studio = 'giallo',
-  quality = 'ultra',
+  quality = 'auto',
 } = {}) {
   const rsys = createRenderSystem(host, { preserve, pixelRatio, studio, quality });
   const { renderer, scene, camera } = rsys;
@@ -252,7 +252,7 @@ export async function createApp(host, {
   ['layers', 'isolate', 'explode', 'cut', 'mode', 'studio', 'quality'].forEach(e => app.on(e, dirty));
 
   app.render = () => {
-    if (fr++ % 6 === 0) dirty();
+    if (!st.paused && st.running && (mode !== 'tam' || explode > 0.01) && (fr++ % 6 === 0)) dirty();
     rsys.render(mode);
   };
   app.syncParts = () => { for (const u of updaters) u(st, app); };

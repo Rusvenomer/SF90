@@ -19,7 +19,7 @@ async function boot() {
   bar.value = .12;
   const storeGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
   const studio = q.get('studio') || storeGet('sf90-studio') || 'giallo';
-  const quality = q.get('quality') || storeGet('sf90-quality') || 'ultra';
+  const quality = q.get('quality') || storeGet('sf90-quality') || (q.get('shot') ? 'ultra' : 'auto');
   const audioMode = q.get('audio') || storeGet('sf90-audio') || 'gercek';
   const opt = {
     studio,
@@ -37,8 +37,8 @@ async function boot() {
   const consoleUI = initConsole(a, audio), view = initView(a, fx, audio), charts = initCharts(a);
   a.on('view', id => { document.body.dataset.view = typeof id === 'string' ? id : 'kesit'; });
   if (reduced) consoleUI.setPause(true);
+  layout.fit(); a.setView('genel', false); fx.update(0); a.render();
   $('#loading').hidden = true; document.body.classList.remove('booting');
-  layout.fit(); a.setView('genel', false);
   if (a.errors.length) { const p = document.createElement('p'); p.className = 'warn'; p.setAttribute('role', 'status'); p.textContent = `Bazı parçalar yüklenemedi (${a.errors.map(e => NAMES[e.split(':')[0]] || e.split(':')[0]).join(', ')}). Sayfayı yenilemeyi dene.`; document.body.append(p); }
 
   addEventListener('keydown', e => {
@@ -59,8 +59,6 @@ async function boot() {
     if ((acc += dt) > .066) { acc = 0; consoleUI.update(); charts.update(); }
     if (++frames === 2) { window.READY = true; if (q.get('shot')) cancelAnimationFrame(raf); } // ekran görüntüsü: döngüyü dondur
   };
-  // tick içindeki çizim fx güncellemesinden önce olduğundan fx'i bir kare önceden hazırla
-  fx.update(0);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; audio.suspend(); } else if (!raf) { prev = 0; raf = requestAnimationFrame(loop); audio.resume(); } });
   raf = requestAnimationFrame(loop);
 

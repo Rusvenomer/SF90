@@ -423,9 +423,19 @@ const ClarityDitherShader = {
     }`,
 };
 
-export function createRenderSystem(host, { preserve = false, pixelRatio, studio = 'giallo', quality = 'ultra' } = {}) {
+function detectSoftwareWebGL(renderer) {
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const info = (ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '') || gl.getParameter(gl.RENDERER) || '';
+    return /swiftshader|llvmpipe|software|mesa offscreen|basic render/i.test(String(info));
+  } catch {
+    return false;
+  }
+}
+
+export function createRenderSystem(host, { preserve = false, pixelRatio, studio = 'giallo', quality = 'auto' } = {}) {
   let studioId = STUDIOS[studio] ? studio : 'giallo';
-  let qualityId = QUALITIES[quality] ? quality : 'ultra';
 
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -433,6 +443,8 @@ export function createRenderSystem(host, { preserve = false, pixelRatio, studio 
     preserveDrawingBuffer: preserve,
     powerPreference: 'high-performance',
   });
+  const isSoftware = detectSoftwareWebGL(renderer);
+  let qualityId = QUALITIES[quality] ? quality : (isSoftware ? 'performans' : 'ultra');
   renderer.localClippingEnabled = true;
   renderer.toneMapping = STUDIOS[studioId].toneMapping ?? THREE.AgXToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -711,6 +723,7 @@ export function createRenderSystem(host, { preserve = false, pixelRatio, studio 
     setShadowDirty: () => { renderer.shadowMap.needsUpdate = true; },
     get studio() { return studioId; },
     get quality() { return qualityId; },
+    get isSoftware() { return isSoftware; },
     get maxAnisotropy() { return renderer.capabilities.getMaxAnisotropy(); },
   };
 }
