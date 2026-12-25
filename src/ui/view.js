@@ -1,7 +1,7 @@
 // Görünüş, kamera, katmanlar, parça listesi, parça bilgisi ve seçme.
 import { $, $$, el, text } from './dom.js';
 const GUVEN = { resmi: 'Yayınlanmış veri', foto: 'Fotoğraftan', tahmin: 'Kestirim' };
-export function initView(app, fx) {
+export function initView(app, fx, audio) {
   // görünüş kipi
   const flow = $('#flow');
   const syncMode = () => { for (const b of $$('#modes button')) b.setAttribute('aria-pressed', b.dataset.mode === app.mode); $('#cutbox').hidden = app.mode !== 'kesit'; fx.setFlow(null); flow.checked = fx.flowOn; };
@@ -12,6 +12,17 @@ export function initView(app, fx) {
   flow.addEventListener('change', () => fx.setFlow(flow.checked));
   if (!app.flow) { flow.disabled = true; flow.parentElement.hidden = true; }
   $('#exr').addEventListener('input', e => { app.setExplode(e.target.value / 100); text($('#exv'), '%' + e.target.value); });
+
+  // stüdyo, render kalitesi ve ses kaynağı
+  const syncStudio = () => { document.documentElement.dataset.studio = app.studio; for (const b of $$('[data-studio]')) b.setAttribute('aria-pressed', b.dataset.studio === app.studio); };
+  const syncQuality = () => { for (const b of $$('[data-quality]')) b.setAttribute('aria-pressed', b.dataset.quality === app.quality); };
+  const syncAudio = () => { if (!audio) return; for (const b of $$('[data-audio]')) b.setAttribute('aria-pressed', b.dataset.audio === audio.mode); };
+  for (const b of $$('[data-studio]')) b.addEventListener('click', () => { app.setStudio(b.dataset.studio); try { localStorage.setItem('sf90-studio', app.studio); } catch {} syncStudio(); });
+  for (const b of $$('[data-quality]')) b.addEventListener('click', () => { app.setQuality(b.dataset.quality); try { localStorage.setItem('sf90-quality', app.quality); } catch {} syncQuality(); });
+  for (const b of $$('[data-audio]')) b.addEventListener('click', async () => { if (!audio) return; await audio.setMode(b.dataset.audio); try { localStorage.setItem('sf90-audio', audio.mode); } catch {} syncAudio(); });
+  app.on('studio', syncStudio);
+  app.on('quality', syncQuality);
+  syncStudio(); syncQuality(); syncAudio();
 
   // kamera
   const viewIds = Object.keys(app.views);

@@ -30,7 +30,17 @@ export function initConsole(app, audio) {
   thr.addEventListener('change', () => { scrub = false; });
 
   let busy = false;
-  sound.addEventListener('click', async () => { if (busy) return; busy = true; const on = await audio.toggle(); busy = false; sound.setAttribute('aria-pressed', on); text(sound, on === null ? 'Ses yok' : on ? 'Ses açık' : 'Ses kapalı'); if (on === null) sound.disabled = true; });
+  sound.addEventListener('click', async () => {
+    if (busy) return;
+    busy = true;
+    if (!audio.ready && !audio.enabled) text(sound, 'Ses yükleniyor…');
+    const on = await audio.toggle();
+    busy = false;
+    sound.setAttribute('aria-pressed', on);
+    text(sound, on === null ? 'Ses yok' : on ? 'Ses açık' : 'Ses kapalı');
+    if (on === null) sound.disabled = true;
+    document.querySelectorAll('[data-audio]').forEach(b => b.setAttribute('aria-pressed', b.dataset.audio === audio.mode));
+  });
 
   return {
     togglePause: () => setPause(!st.paused), setPause,

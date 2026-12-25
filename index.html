@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SF90 Stradale V8 motoru</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23d5001c'/%3E%3Ctext x='16' y='21' font-family='Arial,sans-serif' font-weight='800' font-size='13' text-anchor='middle' fill='%23ffd100'%3EV8%3C/text%3E%3C/svg%3E">
 <meta name="claude:search" content="Ferrari SF90 Stradale'nin F154 FA V8 motorunun üç boyutlu, çalışan modeli. Kesit, röntgen ve patlatma görünümleri, parça bilgileri, ateşleme sırası, P-V diyagramı ve motor sesi var. Bağımsız bir eğitim modelidir, Ferrari S.p.A. ile bağlantılı değildir.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -77,6 +78,23 @@
       </div>
       <label class="check"><input type="checkbox" id="flow"> Gaz akışını göster</label>
       <label>Patlatma <output id="exv">%0</output><input type="range" id="exr" min="0" max="100" value="0"></label>
+      <h2>Stüdyo</h2>
+      <div class="seg" role="group" aria-label="Stüdyo ortamı">
+        <button type="button" data-studio="giallo" aria-pressed="true">Giallo</button>
+        <button type="button" data-studio="showroom" aria-pressed="false">Showroom</button>
+        <button type="button" data-studio="atolye" aria-pressed="false">Atölye</button>
+      </div>
+      <h2>Render kalitesi</h2>
+      <div class="seg" role="group" aria-label="Render kalitesi">
+        <button type="button" data-quality="ultra" aria-pressed="true">Ultra</button>
+        <button type="button" data-quality="yuksek" aria-pressed="false">Yüksek</button>
+        <button type="button" data-quality="performans" aria-pressed="false">Performans</button>
+      </div>
+      <h2>Ses kaynağı</h2>
+      <div class="seg" role="group" aria-label="Ses kaynağı">
+        <button type="button" data-audio="gercek" aria-pressed="true">Gerçek SF90</button>
+        <button type="button" data-audio="dsp" aria-pressed="false">Fiziksel DSP</button>
+      </div>
       <h2>Kamera</h2>
       <div id="views" class="chips"></div>
       <h2>Katmanlar</h2>
@@ -130,13 +148,19 @@
         <li>Kırmızı külbütör kapakları</li>
         <li>Zincir kapakları, yağ tankı, ısı kalkanları</li>
       </ul>
+      <h3><span class="tag resmi">Gerçek kayıt (CC BY 3.0)</span></h3>
+      <ul>
+        <li>Rölanti ve ilk ateşleme: <a href="https://commons.wikimedia.org/wiki/File:Ferrari_SF90_-_engine_and_exhaust_sound_(YouTube_hxXRbb6VFZw).opus" target="_blank" rel="noopener">Hungarian Supercar Spotters</a> (stok SF90 Stradale)</li>
+        <li>Devir döngüleri ve overrun patlamaları: <a href="https://commons.wikimedia.org/wiki/File:Ferrari_SF90_Spider_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_ZdG3MnSECDY).opus" target="_blank" rel="noopener">NOVITEC</a> (SF90 Spider Novitec egzoz)</li>
+        <li>Lisans: <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> — 44,1 kHz PCM kesit, 28 Hz filtre ve faz eşlemeli döngü işleme uygulandı (<code>assets/audio/ATTRIBUTION.md</code>).</li>
+      </ul>
       <h3><span class="tag tahmin">Kestirim</span></h3>
       <ul>
         <li>Biyel boyu 143 mm, silindir aralığı 104 mm, muylu çapları</li>
         <li>Supap çapları ve zamanlaması</li>
         <li>Döküm biçimleri ve boru yolları</li>
         <li>Ateşleme sırası ve silindir numaraları (ikincil kaynak)</li>
-        <li>Basınç, sıcaklık, turbo değerleri ve motor sesi</li>
+        <li>Basınç, sıcaklık, turbo değerleri ve yedek fiziksel DSP ses modeli</li>
       </ul>
       <p class="note">Ferrari S.p.A. ile bağlantılı değildir, bağımsız eğitim modelidir.</p>
     </div>

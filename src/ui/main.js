@@ -17,15 +17,24 @@ async function boot() {
   msg.textContent = 'Grafik kütüphanesi yükleniyor'; bar.value = .04;
   const [{ createApp }, { createFx }] = await Promise.all([import('../app.js'), import('../fx.js')]);
   bar.value = .12;
-  const opt = { onProgress: (f, m) => { bar.value = .12 + f * .86; msg.textContent = m ? `${NAMES[m] || m} kuruluyor` : 'Sahne hazırlanıyor'; } };
+  const storeGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+  const studio = q.get('studio') || storeGet('sf90-studio') || 'giallo';
+  const quality = q.get('quality') || storeGet('sf90-quality') || 'ultra';
+  const audioMode = q.get('audio') || storeGet('sf90-audio') || 'gercek';
+  const opt = {
+    studio,
+    quality,
+    onProgress: (f, m) => { bar.value = .12 + f * .86; msg.textContent = m ? `${NAMES[m] || m} kuruluyor` : 'Sahne hazırlanıyor'; },
+  };
   if (q.get('mods')) opt.mods = q.get('mods').split(',');
-  if (q.get('shot')) { opt.preserve = true; opt.pixelRatio = 1; }
+  if (q.get('shot')) { opt.preserve = true; opt.pixelRatio = q.get('pr') ? +q.get('pr') : 1; }
   const a = await createApp($('#stage'), opt);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reduced) a.st.paused = true;
   const audio = createAudio(), fx = createFx(a);
+  if (audioMode !== 'gercek') audio.setMode(audioMode);
   app = window.app = a;
-  const consoleUI = initConsole(a, audio), view = initView(a, fx), charts = initCharts(a);
+  const consoleUI = initConsole(a, audio), view = initView(a, fx, audio), charts = initCharts(a);
   a.on('view', id => { document.body.dataset.view = typeof id === 'string' ? id : 'kesit'; });
   if (reduced) consoleUI.setPause(true);
   $('#loading').hidden = true; document.body.classList.remove('booting');
