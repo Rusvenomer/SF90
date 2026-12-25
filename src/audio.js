@@ -1,21 +1,9 @@
-// Ferrari SF90 Stradale — F154 FA 4.0L Flat-Plane Twin-Turbo V8 + MGU-K (v2 Fiziksel-Akustik Motor)
-// Sıfırdan 1D gaz dinamiği ve akustik dalga kılavuzu sentezi (egzoz sesi osilatörsüz; turbo, MGU-K ve GDI tonlarında sinüs var).
-// Projedeki `src/audio.js` dosyasının yerine doğrudan bırakılabilir (`createAudio` arayüzü birebir korunur).
-//
-// Başlıca fiziksel katmanlar:
-// 1) 8 silindir termodinamik egzoz boşalma (choked blowdown + monopole d(mdot)/dt + akış-modüleli gaz türbülansı)
-// 2) 8 adet eşit uzunluklu Inconel birincil manifold dalga kılavuzu (sıcaklığa bağlı ses hızı: 510->700 m/s)
-// 3) 4-1 kollektör yansıması + sıcak gaz doğrusal olmayan şok dikleşmesi (Burgers-benzeri harmoni üretimi)
-// 4) Çift IHI turbo türbin empedansı + devir/yükle açılan Ferrari aktif egzoz valfi ve wastegate bypass yolu
-// 5) Çift çıkışlı susturucu çapraz birleşimi (flat-plane 4./8./12. derece güçlenmesi) + açık uç radyasyon fiziği
-// 6) SF90 çift modlu "Hot-Tube" akustik rezonatör + karbon emme manifoldu Helmholtz kükremesi + gaz tepkisi (dThrottle)
-// 7) Motor bloğundan doğrudan yayılan 350 bar GDI enjektör/supap mekaniği, çift IHI aero-turbo, overrun & MGU-K
-//
-// Hızlı ince ayar noktaları (SF90PhysicsDSP & createAudio içinde):
-// - Üst devir Inconel/F1 yırtılması : htMix (0.58) ve pre0/pre1 içindeki şok katsayısı (0.52)
-// - Overrun / gaz bırakma patlamaları: olasılık (0.022) ve popEnv artışı (0.55)
-// - Çift turbo hava/ıslık dengesi    : turboAirGain (0.042) ve turboToneGain (0.011)
-// - Rölanti GDI mekanik şıkırtısı    : mechIdleGain (0.085)
+// Ferrari SF90 Stradale — Hibrit Gerçek Kayıt (CC BY 3.0) + Fiziksel-Akustik DSP Ses Motoru
+// Varsayılan kip ('gercek'): Wikimedia Commons CC BY 3.0 lisanslı gerçek Ferrari SF90 kayıtlarından
+// hazırlanmış 8 devir bölgeli kesintisiz WAV döngüleri + ilk ateşleme + overrun patlamaları +
+// yük/valf dinamik filtrelemesi + hafif fiziksel çift IHI turbo/diverter/MGU-K eşlik katmanı.
+// Yedek/karşılaştırma kipi ('dsp'): v2 fiziksel-akustik dalga kılavuzu sentezi (SF90PhysicsDSP).
+// Lisans ve kaynak bildirimi: assets/audio/ATTRIBUTION.md ve vendor/licenses/audio-CC-BY-3.0-LICENSE.txt
 
 import { S, CYL } from './spec.js';
 
@@ -632,54 +620,165 @@ function createAcousticIR(ctx) {
   return buf;
 }
 
-export function createAudio() {
-  let ctx = null, n = null, on = false, building = null;
+// Hafif yumuşak doygunluk eğrisi (tam gazda ekstra dolgunluk, asla sert kırpma yapmaz)
+function makeSoftClipCurve(drive = 1.5, n = 1024) {
+  const curve = new Float32Array(n);
+  const norm = Math.tanh(drive);
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1;
+    curve[i] = Math.tanh(x * drive) / norm;
+  }
+  return curve;
+}
 
+// Döngülenebilir beyaz gürültü tamponu (turbo hava akışı ve diverter tahliyesi için)
+function makeNoiseBuffer(ctx, sec = 2.0) {
+  const len = Math.round(ctx.sampleRate * sec);
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  let s = 901542;
+  for (let i = 0; i < len; i++) {
+    s = (s * 16807) % 2147483647;
+    d[i] = (s / 1073741823.5) - 1;
+  }
+  return buf;
+}
+
+export function createAudio() {
+  let ctx = null, n = null, on = false, building = null, loading = false;
+  let mode = 'gercek'; // 'gercek' | 'dsp'
+  let readyReal = false, readyDsp = false;
+  let sourceInfo = null;
+  let real = null, dsp = null;
+
+  // Dinamik olay durumları (gerçek kayıt kipi)
+  let hasPrev = false, prevRunning = true, prevThrottle = 0.7, prevLoad = 0.7;
+  let stabEnv = 0, popCooldown = 0, popQueue = [], divCooldown = 0, limPhase = 0;
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const set = (p, v, tc = 0.03) => p.setTargetAtTime(v, ctx.currentTime, tc);
 
-  async function build() {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    ctx = new AC();
-    // Safari/iPad: ses, dokunuş anında (ilk await'ten önce) açılmalı; yoksa askıda kalabilir
-    ctx.resume().catch(() => {});
+  function triggerOneShot(buf, { gain = 0.8, rate = 1.0, pan = 0, delay = 0 } = {}) {
+    if (!ctx || !real || !buf) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    if (ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = pan;
+      src.connect(g).connect(p).connect(real.fxBus);
+    } else {
+      src.connect(g).connect(real.fxBus);
+    }
+    src.start(ctx.currentTime + delay);
+  }
 
-    const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
-    const filt = (type, f, q = 0.7, g = 0) => {
-      const x = ctx.createBiquadFilter();
-      x.type = type; x.frequency.value = f; x.Q.value = q; x.gain.value = g;
-      return x;
+  async function buildRealEngine(masterBus, makeGain, makeFilt) {
+    const manifestRes = await fetch('./assets/audio/manifest.json');
+    if (!manifestRes.ok) throw new Error('Ses manifestosu yüklenemedi: ' + manifestRes.status);
+    const manifest = await manifestRes.json();
+    sourceInfo = manifest;
+
+    const decode = async file => {
+      const r = await fetch('./assets/audio/' + file);
+      if (!r.ok) throw new Error('Ses dosyası yüklenemedi: ' + file);
+      const ab = await r.arrayBuffer();
+      return ctx.decodeAudioData(ab);
     };
 
-    // Ana çıkış + şeffaf dinamik koruyucu kompresör
-    const master = gain(0);
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -8;
-    comp.knee.value = 12;
-    comp.ratio.value = 3.8;
-    comp.attack.value = 0.005;
-    comp.release.value = 0.10;
-    master.connect(comp).connect(ctx.destination);
+    const [loopBufs, startBuf, pop1Buf, pop2Buf] = await Promise.all([
+      Promise.all(manifest.loops.map(z => decode(z.file))),
+      manifest.oneshots?.start ? decode(manifest.oneshots.start.file) : Promise.resolve(null),
+      manifest.oneshots?.pop1 ? decode(manifest.oneshots.pop1.file) : Promise.resolve(null),
+      manifest.oneshots?.pop2 ? decode(manifest.oneshots.pop2.file) : Promise.resolve(null),
+    ]);
 
-    // Sabit fiziksel egzoz / mikrofon perspektifi ton şekillendirmesi (devirle kaymaz)
-    const hp = filt('highpass', 34, 0.7);
-    const chest = filt('peaking', 115, 0.95, 3.4);   // Egzoz göğüs vuruşu
-    const boxCut = filt('peaking', 540, 1.2, -2.2);  // Yapay kutu/karton tınısı temizliği
-    const inconel = filt('peaking', 1420, 1.35, 2.2); // Inconel metalik yırtılma
-    const airShelf = filt('highshelf', 4800, 0.7, -1.8); // Doğal dış mekân yüksek frekans yumuşaması
+    const realBus = makeGain(mode === 'gercek' ? 1 : 0);
+    const sampleBus = makeGain(0.85);
+    const fxBus = makeGain(0.88);
+    const limGain = makeGain(1.0);
 
-    hp.connect(chest).connect(boxCut).connect(inconel).connect(airShelf);
+    // Aktif egzoz valfi ve yük şekillendirme zinciri
+    const hp = makeFilt('highpass', 30, 0.7);
+    const chest = makeFilt('peaking', 112, 0.92, 2.8);
+    const boxCut = makeFilt('peaking', 490, 1.15, -1.8);
+    const inconel = makeFilt('peaking', 1680, 1.25, 1.6);
+    const valveLp = makeFilt('lowpass', 7200, 0.65);
+    const sat = ctx.createWaveShaper();
+    sat.curve = makeSoftClipCurve(1.38);
+    sat.oversample = '2x';
 
-    // Kuru (direct) + Prosedürel mekân erken yansımaları (wet)
-    const dryGain = gain(0.86);
-    const wetGain = gain(0.24);
-    const wetHp = filt('highpass', 140, 0.7);
-    const conv = ctx.createConvolver();
-    conv.buffer = createAcousticIR(ctx);
+    sampleBus.connect(limGain);
+    fxBus.connect(limGain);
+    limGain.connect(hp).connect(chest).connect(boxCut).connect(inconel).connect(valveLp).connect(sat);
 
-    airShelf.connect(dryGain).connect(master);
-    airShelf.connect(wetHp).connect(conv).connect(wetGain).connect(master);
+    // Mikro Haas çift egzoz stereo genişletici (L 0 ms, R 0.85 ms + ince tamamlayıcı EQ)
+    const merger = ctx.createChannelMerger(2);
+    const lEq = makeFilt('lowshelf', 220, 0.7, 0.7);
+    const rDelay = ctx.createDelay(0.02);
+    rDelay.delayTime.value = 0.00085;
+    const rEq = makeFilt('highshelf', 2400, 0.7, 0.7);
+    sat.connect(lEq).connect(merger, 0, 0);
+    sat.connect(rDelay).connect(rEq).connect(merger, 0, 1);
+    merger.connect(realBus);
 
-    // AudioWorklet (ayrı ses iş parçacığı) + güvenli olmayan bağlamlar için ScriptProcessor yedeği
+    // 8 devir bölgesi döngü kaynakları (sürekli senkron, sıfır tıklama)
+    const zones = manifest.loops.map((z, idx) => {
+      const src = ctx.createBufferSource();
+      src.buffer = loopBufs[idx];
+      src.loop = true;
+      src.playbackRate.value = 1.0;
+      const g = makeGain(idx === 0 ? 1 : 0);
+      src.connect(g).connect(sampleBus);
+      src.start();
+      return { ...z, logRpm: Math.log(z.baseRpm), src, gain: g };
+    });
+
+    // Hafif fiziksel eşlik katmanı: Çift IHI Turbo + Diverter + YASA MGU-K
+    const noiseBuf = makeNoiseBuffer(ctx, 2.0);
+    const tbSrc = ctx.createBufferSource();
+    tbSrc.buffer = noiseBuf;
+    tbSrc.loop = true;
+    const tbBp = makeFilt('bandpass', 2600, 9.0);
+    const tbGain = makeGain(0);
+    tbSrc.connect(tbBp).connect(tbGain).connect(realBus);
+    tbSrc.start();
+
+    const tbOsc = ctx.createOscillator();
+    tbOsc.type = 'sine';
+    tbOsc.frequency.value = 2200;
+    const tbOscGain = makeGain(0);
+    tbOsc.connect(tbOscGain).connect(realBus);
+    tbOsc.start();
+
+    const divSrc = ctx.createBufferSource();
+    divSrc.buffer = noiseBuf;
+    divSrc.loop = true;
+    const divBp = makeFilt('bandpass', 2200, 2.2);
+    const divGain = makeGain(0);
+    divSrc.connect(divBp).connect(divGain).connect(realBus);
+    divSrc.start();
+
+    const mguOsc = ctx.createOscillator();
+    mguOsc.type = 'triangle';
+    mguOsc.frequency.value = 500;
+    const mguLp = makeFilt('lowpass', 1800, 0.7);
+    const mguGain = makeGain(0);
+    mguOsc.connect(mguLp).connect(mguGain).connect(realBus);
+    mguOsc.start();
+
+    realBus.connect(masterBus);
+
+    real = {
+      realBus, sampleBus, fxBus, limGain, chest, inconel, valveLp,
+      zones, startBuf, pops: [pop1Buf, pop2Buf].filter(Boolean),
+      tbBp, tbGain, tbOsc, tbOscGain, divBp, divGain, mguOsc, mguGain,
+    };
+    readyReal = true;
+  }
+
+  async function buildDspEngine(masterBus) {
     const opts = {
       redline: S.REDLINE,
       idle: S.IDLE,
@@ -689,6 +788,22 @@ export function createAudio() {
       ivc: S.VT.IVC,
       cyls: CYL.map(c => ({ bank: c.bank, fire: c.fire, n: c.n })),
     };
+
+    const dspBus = ctx.createGain();
+    dspBus.gain.value = mode === 'dsp' ? 1 : 0;
+
+    const filt = (type, f, q = 0.7, g = 0) => {
+      const x = ctx.createBiquadFilter();
+      x.type = type; x.frequency.value = f; x.Q.value = q; x.gain.value = g;
+      return x;
+    };
+    const hp = filt('highpass', 34, 0.7);
+    const chest = filt('peaking', 115, 0.95, 3.4);
+    const boxCut = filt('peaking', 540, 1.2, -2.2);
+    const inconel = filt('peaking', 1420, 1.35, 2.2);
+    const airShelf = filt('highshelf', 4800, 0.7, -1.8);
+    hp.connect(chest).connect(boxCut).connect(inconel).connect(airShelf).connect(dspBus);
+    dspBus.connect(masterBus);
 
     let engineNode = null;
     let postState = () => {};
@@ -729,21 +844,260 @@ registerProcessor('sf90-physics-processor', SF90PhysicsProcessor);`;
     }
 
     if (!engineNode) {
-      const dsp = new SF90PhysicsDSP(ctx.sampleRate, opts);
+      const core = new SF90PhysicsDSP(ctx.sampleRate, opts);
       const sp = ctx.createScriptProcessor(1024, 0, 2);
       sp.onaudioprocess = ev => {
-        dsp.render(ev.outputBuffer.getChannelData(0), ev.outputBuffer.getChannelData(1), ev.outputBuffer.length);
+        core.render(ev.outputBuffer.getChannelData(0), ev.outputBuffer.getChannelData(1), ev.outputBuffer.length);
       };
       engineNode = sp;
-      postState = msg => dsp.setState(msg);
+      postState = msg => core.setState(msg);
     }
 
     engineNode.connect(hp);
-    n = { master, chest, inconel, postState, engineNode };
+    dsp = { dspBus, chest, inconel, postState, engineNode };
+    readyDsp = true;
+  }
+
+  async function build() {
+    loading = true;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC();
+    // Safari/iPad: ses, dokunuş anında (ilk await'ten önce) açılmalı; yoksa askıda kalabilir
+    ctx.resume().catch(() => {});
+
+    const makeGain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
+    const makeFilt = (type, f, q = 0.7, g = 0) => {
+      const x = ctx.createBiquadFilter();
+      x.type = type; x.frequency.value = f; x.Q.value = q; x.gain.value = g;
+      return x;
+    };
+
+    const master = makeGain(0);
+    const bus = makeGain(1.0);
+    const dryGain = makeGain(0.84);
+    const wetGain = makeGain(0.22);
+    const wetHp = makeFilt('highpass', 150, 0.7);
+    const conv = ctx.createConvolver();
+    conv.buffer = createAcousticIR(ctx);
+
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -7;
+    comp.knee.value = 10;
+    comp.ratio.value = 3.5;
+    comp.attack.value = 0.005;
+    comp.release.value = 0.11;
+
+    bus.connect(dryGain).connect(master);
+    bus.connect(wetHp).connect(conv).connect(wetGain).connect(master);
+    master.connect(comp).connect(ctx.destination);
+    n = { master, bus };
+
+    // Önce gerçek SF90 kayıtlarını yükle; başarısız olursa DSP sentezine sessizce düş
+    if (mode === 'gercek') {
+      try {
+        await buildRealEngine(bus, makeGain, makeFilt);
+      } catch (e) {
+        console.warn('Gerçek SF90 kayıtları yüklenemedi, fiziksel DSP kipine geçiliyor:', e);
+        mode = 'dsp';
+      }
+    }
+    if (!readyDsp && mode === 'dsp') {
+      await buildDspEngine(bus);
+    }
+    // Arka planda diğer kipi istemcide hazırla (kullanıcı anında A/B geçebilsin)
+    loading = false;
+  }
+
+  async function ensureModeBuilt(target) {
+    if (!ctx || !n) return;
+    const makeGain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
+    const makeFilt = (type, f, q = 0.7, g = 0) => {
+      const x = ctx.createBiquadFilter();
+      x.type = type; x.frequency.value = f; x.Q.value = q; x.gain.value = g;
+      return x;
+    };
+    if (target === 'gercek' && !readyReal) {
+      await buildRealEngine(n.bus, makeGain, makeFilt);
+    } else if (target === 'dsp' && !readyDsp) {
+      await buildDspEngine(n.bus);
+    }
+  }
+
+  function updateReal(st, dt) {
+    if (!real) return;
+    const rpm = Math.max(0, st.rpm);
+    const alive = clamp(rpm / 240, 0, 1);
+    const rpmNorm = clamp(rpm / S.REDLINE, 0, 1.04);
+    const load = clamp(st.load, 0, 1);
+    const thr = clamp(st.throttle, 0, 1);
+    const boostNorm = clamp(st.boost / 1.35, 0, 1.2);
+
+    if (!hasPrev) {
+      hasPrev = true;
+      prevRunning = st.running;
+      prevThrottle = thr;
+      prevLoad = load;
+    }
+
+    // Çalıştırma anında gerçek Ferrari ilk ateşleme / marş yükselmesi
+    if (st.running && !prevRunning && real.startBuf) {
+      triggerOneShot(real.startBuf, { gain: 0.72, rate: 1.0, pan: 0 });
+    }
+    prevRunning = st.running;
+
+    // Ani gaz tepkisi ve gaz bırakma overrun patlamaları
+    const dThr = thr - prevThrottle;
+    if (st.running && dThr > 0.05) stabEnv = Math.min(1.0, stabEnv + dThr * 1.45);
+    else stabEnv = Math.max(0, stabEnv - dt * 6.5);
+
+    if (st.running && rpm > 2400 && dThr < -0.085 && real.pops.length) {
+      const count = rpm > 4800 ? 3 : rpm > 3400 ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        popQueue.push({
+          wait: i * (0.065 + Math.random() * 0.11),
+          gain: (0.28 + 0.34 * rpmNorm) * (1 - i * 0.22),
+          rate: 0.88 + Math.random() * 0.28,
+          pan: (i % 2 ? 0.35 : -0.35) * (0.4 + Math.random() * 0.6),
+        });
+      }
+    }
+    if (divCooldown > 0) divCooldown -= dt;
+    if ((prevLoad - load) > 0.055 && boostNorm > 0.28 && divCooldown <= 0) {
+      divCooldown = 0.38;
+      const t = ctx.currentTime;
+      real.divBp.frequency.setValueAtTime(2100 + boostNorm * 950, t);
+      real.divGain.gain.cancelScheduledValues(t);
+      real.divGain.gain.setValueAtTime(0.001, t);
+      real.divGain.gain.linearRampToValueAtTime(0.085 * boostNorm, t + 0.025);
+      real.divGain.gain.exponentialRampToValueAtTime(0.0005, t + 0.28);
+    }
+    prevThrottle = thr;
+    prevLoad = load;
+
+    // Sıradaki gerçek overrun patlamalarını tetikle
+    popCooldown -= dt;
+    if (popQueue.length && popCooldown <= 0 && st.running) {
+      const remaining = [];
+      for (const item of popQueue) {
+        item.wait -= dt;
+        if (item.wait <= 0) {
+          const buf = real.pops[Math.floor(Math.random() * real.pops.length)];
+          triggerOneShot(buf, { gain: item.gain, rate: item.rate, pan: item.pan });
+          popCooldown = 0.04;
+        } else {
+          remaining.push(item);
+        }
+      }
+      popQueue = remaining;
+    } else if (!st.running) {
+      popQueue.length = 0;
+    }
+
+    // Log-RPM uzayında eşit güçlü kosinüs çapraz geçiş (8 gerçek SF90 bölgesi)
+    const zs = real.zones;
+    const effRpm = Math.max(450, rpm);
+    const logR = Math.log(effRpm);
+    const weights = new Float32Array(zs.length);
+    if (effRpm <= zs[0].baseRpm) {
+      weights[0] = 1;
+    } else if (effRpm >= zs[zs.length - 1].baseRpm) {
+      weights[zs.length - 1] = 1;
+    } else {
+      for (let i = 0; i < zs.length - 1; i++) {
+        if (effRpm >= zs[i].baseRpm && effRpm <= zs[i + 1].baseRpm) {
+          const u = (logR - zs[i].logRpm) / (zs[i + 1].logRpm - zs[i].logRpm);
+          weights[i] = Math.cos(u * Math.PI * 0.5);
+          weights[i + 1] = Math.sin(u * Math.PI * 0.5);
+          break;
+        }
+      }
+    }
+
+    for (let i = 0; i < zs.length; i++) {
+      const z = zs[i];
+      const rate = clamp(effRpm / z.baseRpm, 0.45, 2.15);
+      set(z.src.playbackRate, rate, 0.025);
+      set(z.gain.gain, weights[i] * alive, 0.032);
+    }
+
+    // Devir ve yüke göre aktif egzoz valfi + dolgunluk
+    const effLoad = clamp(load + stabEnv * 0.28, 0, 1);
+    const valveOpen = clamp((rpmNorm - 0.20) * 1.65 + (effLoad - 0.28) * 1.15, 0, 1);
+    const sampleLevel = (0.48 + 0.44 * effLoad + 0.22 * rpmNorm) * (st.running ? 1 : 0.42) * alive;
+    set(real.sampleBus.gain, sampleLevel, 0.035);
+    set(real.valveLp.frequency, 1600 + 13200 * Math.pow(valveOpen, 0.85), 0.035);
+    set(real.chest.gain, 2.0 + effLoad * 2.8 + (1 - rpmNorm) * 1.4, 0.04);
+    set(real.inconel.gain, 0.4 + 4.0 * effLoad * Math.pow(rpmNorm, 0.75), 0.035);
+
+    // Kesici (~8000 d/d): ritmik Ferrari ateşleme kesme modülasyonu + ara sıra patlama
+    if (st.limiter && st.running) {
+      limPhase += dt * 25;
+      const cut = Math.sin(limPhase * Math.PI * 2) > 0.15 ? 0.14 : 1.08;
+      set(real.limGain.gain, cut, 0.008);
+      if (real.pops.length && Math.random() < dt * 7.5) {
+        const buf = real.pops[Math.floor(Math.random() * real.pops.length)];
+        triggerOneShot(buf, { gain: 0.42, rate: 0.96 + Math.random() * 0.2, pan: (Math.random() - 0.5) * 0.6 });
+      }
+    } else {
+      limPhase = 0;
+      set(real.limGain.gain, 1.0, 0.02);
+    }
+
+    // Çift IHI turbo ve YASA MGU-K hafif fiziksel eşlik katmanı
+    const tbFreq = clamp(1500 + st.turboRpm * 0.025, 1400, 9000);
+    const bSq = boostNorm * boostNorm;
+    set(real.tbBp.frequency, tbFreq, 0.04);
+    set(real.tbGain.gain, 0.038 * bSq * alive, 0.04);
+    set(real.tbOsc.frequency, tbFreq * 1.01, 0.04);
+    set(real.tbOscGain.gain, 0.008 * bSq * boostNorm * alive, 0.04);
+
+    set(real.mguOsc.frequency, 185 + rpm * 0.245, 0.035);
+    set(real.mguGain.gain, 0.011 * (st.running ? 1 : 0) * (0.25 + 0.75 * effLoad) * Math.min(1, rpm / 1600), 0.04);
+  }
+
+  function updateDsp(st) {
+    if (!dsp) return;
+    const rpm = Math.max(0, st.rpm);
+    const load = st.load;
+    const rpmNorm = Math.min(1, rpm / S.REDLINE);
+    const pEvo = st.cyc && st.cyc.p ? st.cyc.p[S.VT.EVO] : (2.8 + 7.2 * load * (1 + 0.45 * st.boost));
+    dsp.postState({
+      rpm,
+      load,
+      throttle: st.throttle,
+      boost: st.boost,
+      turboRpm: st.turboRpm,
+      vvtE: st.vvtE,
+      vvtI: st.vvtI,
+      pEvo,
+      running: st.running,
+      limiter: st.limiter,
+    });
+    set(dsp.chest.gain, 2.6 + load * 2.8 + (1 - rpmNorm) * 1.4, 0.04);
+    set(dsp.inconel.gain, 0.8 + 4.4 * load * Math.pow(rpmNorm, 0.8), 0.04);
   }
 
   return {
     get enabled() { return on; },
+    get mode() { return mode; },
+    get ready() { return mode === 'gercek' ? readyReal : readyDsp; },
+    get loading() { return loading; },
+    get sourceInfo() { return sourceInfo; },
+    async setMode(next) {
+      if (next !== 'gercek' && next !== 'dsp') return mode;
+      mode = next;
+      if (building) await building;
+      if (!ctx || !n) return mode;
+      try {
+        await ensureModeBuilt(next);
+      } catch (e) {
+        console.warn('Ses kipi geçişi başarısız:', e);
+        mode = readyReal ? 'gercek' : 'dsp';
+      }
+      if (real) set(real.realBus.gain, mode === 'gercek' ? 1 : 0, 0.06);
+      if (dsp) set(dsp.dspBus.gain, mode === 'dsp' ? 1 : 0, 0.06);
+      return mode;
+    },
     async toggle() { // yalnız kullanıcı etkileşimiyle çağrılır
       try {
         if (!ctx) {
@@ -752,8 +1106,10 @@ registerProcessor('sf90-physics-processor', SF90PhysicsProcessor);`;
         }
         on = !on;
         if (on) {
+          hasPrev = false;
+          popQueue.length = 0;
           await ctx.resume();
-          set(n.master.gain, 0.78, 0.07);
+          set(n.master.gain, 0.82, 0.07);
         } else {
           set(n.master.gain, 0, 0.045);
           setTimeout(() => { if (!on && ctx && ctx.state === 'running') ctx.suspend(); }, 220);
@@ -767,30 +1123,9 @@ registerProcessor('sf90-physics-processor', SF90PhysicsProcessor);`;
     suspend() { if (on && ctx) ctx.suspend(); },
     resume() { if (on && ctx) ctx.resume(); },
     update(st, dt) { // ses gerçek devirde; ağır çekimden bağımsız
-      if (!on || !n) return;
-      const rpm = Math.max(0, st.rpm);
-      const load = st.load;
-      const rpmNorm = Math.min(1, rpm / S.REDLINE);
-
-      // sim.js Wiebe termodinamik çevriminden gerçek egzoz supabı açılış basıncını (pEvo) oku
-      const pEvo = st.cyc && st.cyc.p ? st.cyc.p[S.VT.EVO] : (2.8 + 7.2 * load * (1 + 0.45 * st.boost));
-
-      n.postState({
-        rpm,
-        load,
-        throttle: st.throttle,
-        boost: st.boost,
-        turboRpm: st.turboRpm,
-        vvtE: st.vvtE,
-        vvtI: st.vvtI,
-        pEvo,
-        running: st.running,
-        limiter: st.limiter,
-      });
-
-      // Egzoz gövde EQ'sunu yük ve devirle hafifçe canlı tut
-      set(n.chest.gain, 2.6 + load * 2.8 + (1 - rpmNorm) * 1.4, 0.04);
-      set(n.inconel.gain, 0.8 + 4.4 * load * Math.pow(rpmNorm, 0.8), 0.04);
+      if (!on || !n || !ctx) return;
+      if (mode === 'gercek' && readyReal) updateReal(st, dt);
+      else if (readyDsp) updateDsp(st);
     },
   };
 }
