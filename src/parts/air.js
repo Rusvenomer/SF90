@@ -1,4 +1,5 @@
 // HAVA YOLU: emme plenumları, runner'lar, kelebekler, şarj boruları, intercooler, filtre, eşit boylu Inconel egzoz, katalizör, egzoz uçları, turbolar.
+import { hacimBagla } from '../hacim.js';
 // Sağ/sol: x koordinatı s = K.out(bank) ile çarpılır (ayna ölçeği yok).
 // Egzoz borularının ara noktaları (|x|,y,z), bank > silindir sırası. Boy eşitleme + çakışma kontrolü çevrimdışı optimize edildi (port->flanş ≈684 mm).
 const EXH = [[[[299,70,-56],[336,152,43],[465,109,127],[454,95,200]],[[311,132,-45],[429,280,157],[465,250,182],[437,131,160]],[[372,216,139],[354,295,156],[314,307,233],[389,187,171]],[[309,140,132],[377,190,231],[447,320,200],[465,277,231]]],[[[295,70,-29],[322,139,43],[463,133,115],[461,88,197]],[[306,133,-22],[454,284,168],[464,168,193],[427,128,163]],[[396,252,161],[320,316,222],[328,271,232],[388,197,173]],[[307,138,142],[385,205,233],[439,320,192],[465,277,232]]]];
@@ -125,10 +126,10 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
     const cOut = curve([P(398, -24.5, 85), P(432, -26, 85), P(495, -26, 80), P(545, -6, 62), P(560, 26, 30), P(560, 38, 4), P(560, 40, -16)]);
     const cIn = curve([P(560, 62, -283), P(559, 84, -322), P(540, 150, -368), P(478, 245, -388), P(340, 318, -386), P(190, 328, -386), P(108, 326, -366), P(70, 325, -338), P(66, 325, -305)]);
     {
-      const alu = [], dark = [], rub = [], clamp = [];
+      const alu = [], bor = [], dark = [], rub = [], clamp = [];
       const L1 = cOut.getLength(), L2 = cIn.getLength();
-      hose(cOut, [[0, 30], [L1 - 34, L1 - 1]], 29, 26, alu, rub, clamp);
-      hose(cIn, [[1, 36], [L2 * .5, L2 * .5 + 34], [L2 - 36, L2 - 1]], 32, 29, alu, rub, clamp);
+      hose(cOut, [[0, 30], [L1 - 34, L1 - 1]], 29, 26, bor, rub, clamp, false);
+      hose(cIn, [[1, 36], [L2 * .5, L2 * .5 + 34], [L2 - 36, L2 - 1]], 32, 29, bor, rub, clamp, false);
       // intercooler: kanatçıklı çekirdek + tanklar
       const X = 560, Y = 60;
       for (let y = -46; y <= 166; y += 6.2) dark.push(G.at(new THREE.BoxGeometry(84, 1.3, 190), s * X, y, -150));
@@ -147,7 +148,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       clamp.push(G.cyl(e(68), e(76), 6, 6, 12));
       rub.push(G.pipe([e(40), e(40).add(P(44, 8, 6)), P(392, 262, -330), P(425, 262, -270), P(440, 275, -235)], 11, 8, { seg: 28, rad: 10 }));
       group({ id: 'sarj', ad: 'Şarj havası boruları ve intercooler', layer: 'emme', guven: 'tahmin', patla: [s * 260, 40, -130], bilgi: 'Kompresörden çıkan sıcak basınçlı hava yandaki hava-hava intercooler’da soğutulup kelebeğe gider; blow-off valfi gaz kesilince basıncı boşaltır.' },
-        [[H.alu, alu], [H.aluDark, dark], [H.rubber, rub], [H.aluMach, clamp]]);
+        [[H.boru, bor], [H.alu, alu], [H.aluDark, dark], [H.rubber, rub], [H.aluMach, clamp]]);
       fc(flow.sarj, [...cOut.getSpacedPoints(10), P(560, 45, -55), P(560, 58, -150), P(560, 62, -250), ...cIn.getSpacedPoints(16), P(66, 325, -262), P(66, 325, -200), P(68, 325, -60)], b);
     }
 
@@ -329,6 +330,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
     }
   }
   app.flow = flow;
+  hacimBagla(app); // tüm parçalar kurulunca ilk 'layers' olayında hacim alanı oluşur
 
   const Z = V(0, 0, 1);
   function update(st) {

@@ -1,319 +1,167 @@
-// Stüdyo görünümü: ışık/pozlama ön ayarları, softbox IBL, arka plan, temas gölgesi ve son renk katmanı.
+// Stüdyo görünümü: ışık/pozlama ön ayarları, analitik softbox IBL, arka plan, gerçek izli temas gölgesi ve son renk katmanı.
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
+// envZemin/envDuvar/envTavan: yansımadaki sonsuz fonun ışıması (lineer). yerelIsik: hacim alanındaki komşu parça yansımasının tonu.
 export const STUDIOS = {
   giallo: {
     ad: 'Giallo',
-    toneMapping: THREE.ACESFilmicToneMapping,
-    bgCenter: '#ffcb00',
-    bgMid: '#e6ae00',
-    bgEdge: '#b88000',
-    exposure: 1.02,
-    envIntensity: 0.74,
-    sunColor: '#fff8ec',
-    sunIntensity: 1.62,
-    rimColor: '#cfe2ff',
-    rimIntensity: 0.68,
-    fillColor: '#fff0d8',
-    fillIntensity: 0.22,
-    hemiSky: '#fff9ed',
-    hemiGround: '#8a6206',
-    hemiIntensity: 0.30,
-    shadowOpacity: 0.34,
-    contactOpacity: 0.42,
-    contactColor: '#241600',
-    bloomStrength: 0.08,
-    bloomThreshold: 1.88,
-    bloomRadius: 0.34,
-    aoIntensity: 0.58,
-    vibrance: 0.14,
-    sat: 1.06,
-    contrast: 1.04,
-    vignette: 0.05,
-    envFloor: [0.14, 0.10, 0.02],
-    envMid: [0.22, 0.21, 0.16],
-    envSky: [0.46, 0.46, 0.44],
+    toneMapping: THREE.NeutralToneMapping,
+    bgCenter: '#ffd514', bgMid: '#fbc200', bgEdge: '#c99000',
+    exposure: 1.0, envIntensity: 0.92,
+    sunColor: '#fff4e2', sunIntensity: 1.55,
+    rimColor: '#e4edff', rimIntensity: 0.55,
+    fillColor: '#fff0d8', fillIntensity: 0.25,
+    hemiSky: '#fffaf0', hemiGround: '#a87400', hemiIntensity: 0.22,
+    shadowOpacity: 0.30, contactOpacity: 0.78, contactColor: '#2b1500',
+    bloomStrength: 0.07, bloomThreshold: 1.6, bloomRadius: 0.40,
+    aoIntensity: 0.62, vibrance: 0.04, sat: 1.0, contrast: 1.02, vignette: 0.06,
+    envZemin: [0.64, 0.41, 0.020], envDuvar: [0.40, 0.375, 0.32], envTavan: [0.15, 0.155, 0.165],
+    yerelIsik: [0.95, 0.90, 0.80],
     cutTone: 1,
   },
   showroom: {
     ad: 'Showroom',
     toneMapping: THREE.AgXToneMapping,
-    bgCenter: '#252b36',
-    bgMid: '#11151c',
-    bgEdge: '#05070a',
-    exposure: 1.04,
-    envIntensity: 0.92,
-    sunColor: '#fff5e4',
-    sunIntensity: 1.94,
-    rimColor: '#96c4ff',
-    rimIntensity: 1.42,
-    fillColor: '#96b4e0',
-    fillIntensity: 0.24,
-    hemiSky: '#adc4e4',
-    hemiGround: '#0a0d12',
-    hemiIntensity: 0.26,
-    shadowOpacity: 0.64,
-    contactOpacity: 0.74,
-    contactColor: '#000000',
-    bloomStrength: 0.18,
-    bloomThreshold: 1.68,
-    bloomRadius: 0.44,
-    aoIntensity: 0.70,
-    vibrance: 0.16,
-    sat: 1.08,
-    contrast: 1.07,
-    vignette: 0.16,
-    envFloor: [0.015, 0.018, 0.026],
-    envMid: [0.08, 0.095, 0.125],
-    envSky: [0.20, 0.24, 0.32],
+    bgCenter: '#2a303b', bgMid: '#12161d', bgEdge: '#05070a',
+    exposure: 1.12, envIntensity: 1.0,
+    sunColor: '#fff2dd', sunIntensity: 2.0,
+    rimColor: '#a8ceff', rimIntensity: 1.6,
+    fillColor: '#96b4e0', fillIntensity: 0.22,
+    hemiSky: '#adc4e4', hemiGround: '#0a0d12', hemiIntensity: 0.16,
+    shadowOpacity: 0.60, contactOpacity: 0.90, contactColor: '#000000',
+    bloomStrength: 0.16, bloomThreshold: 1.5, bloomRadius: 0.46,
+    aoIntensity: 0.70, vibrance: 0.16, sat: 1.10, contrast: 1.10, vignette: 0.16,
+    envZemin: [0.020, 0.024, 0.032], envDuvar: [0.085, 0.10, 0.135], envTavan: [0.045, 0.055, 0.075],
+    yerelIsik: [0.42, 0.46, 0.54],
     cutTone: 1,
   },
   atolye: {
     ad: 'Atölye',
-    toneMapping: THREE.AgXToneMapping,
-    bgCenter: '#f5f7fa',
-    bgMid: '#dfe5ed',
-    bgEdge: '#b5c0ce',
-    exposure: 0.95,
-    envIntensity: 0.72,
-    sunColor: '#ffffff',
-    sunIntensity: 1.52,
-    rimColor: '#d9e6ff',
-    rimIntensity: 0.58,
-    fillColor: '#e8eff7',
-    fillIntensity: 0.24,
-    hemiSky: '#ffffff',
-    hemiGround: '#7d8796',
-    hemiIntensity: 0.36,
-    shadowOpacity: 0.28,
-    contactOpacity: 0.36,
-    contactColor: '#1a202c',
-    bloomStrength: 0.05,
-    bloomThreshold: 2.15,
-    bloomRadius: 0.28,
-    aoIntensity: 0.60,
-    vibrance: 0.12,
-    sat: 1.04,
-    contrast: 1.04,
-    vignette: 0.05,
-    envFloor: [0.14, 0.15, 0.17],
-    envMid: [0.30, 0.32, 0.35],
-    envSky: [0.58, 0.60, 0.64],
+    toneMapping: THREE.NeutralToneMapping,
+    bgCenter: '#f3f5f8', bgMid: '#dce2ea', bgEdge: '#adb8c6',
+    exposure: 0.96, envIntensity: 0.90,
+    sunColor: '#ffffff', sunIntensity: 1.45,
+    rimColor: '#e4edff', rimIntensity: 0.55,
+    fillColor: '#eef3fa', fillIntensity: 0.25,
+    hemiSky: '#ffffff', hemiGround: '#8d97a6', hemiIntensity: 0.26,
+    shadowOpacity: 0.24, contactOpacity: 0.66, contactColor: '#141a24',
+    bloomStrength: 0.04, bloomThreshold: 1.8, bloomRadius: 0.30,
+    aoIntensity: 0.62, vibrance: 0.06, sat: 1.02, contrast: 1.02, vignette: 0.05,
+    envZemin: [0.44, 0.47, 0.51], envDuvar: [0.42, 0.44, 0.48], envTavan: [0.24, 0.25, 0.27],
+    yerelIsik: [0.92, 0.94, 0.98],
     cutTone: 1,
   },
 };
 
-// Dithered stüdyo radyal arka plan dokusu (banding olmadan)
-export function makeBackdropTex(preset) {
-  const size = 1024;
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  const cx = size * 0.42;
-  const cy = size * 0.44;
-  const grad = g.createRadialGradient(cx, cy, size * 0.04, size * 0.5, size * 0.5, size * 0.80);
-  grad.addColorStop(0.0, preset.bgCenter);
-  grad.addColorStop(0.45, preset.bgMid);
-  grad.addColorStop(1.0, preset.bgEdge);
-  g.fillStyle = grad;
-  g.fillRect(0, 0, size, size);
+// Softbox listesi: [yön(x,y,z), yarım en, yarım boy, kenar yumuşaklığı, renk, şiddet, boyuna geçiş]. Birim: 1 = 45°.
+// Boyuna geçiş, silindir üstündeki parlamanın bir uçtan sönmesini sağlar (düz beyaz şerit yerine fotoğraf ışığı).
+const KUTULAR = {
+  giallo: [
+    [[0.10, 1.0, -0.10], 1.15, 0.50, 0.34, '#fffaf2', 3.3, 0.30],
+    [[1.0, 0.62, 0.42], 0.46, 0.62, 0.30, '#fff3e0', 2.3, 0.45],
+    [[-1.0, 0.50, -0.30], 0.36, 0.80, 0.26, '#e6efff', 2.0, 0.40],
+    [[0.52, 0.30, -1.0], 0.62, 0.40, 0.28, '#fff6e8', 1.9, 0.50],
+    [[-0.40, 0.34, 1.0], 0.70, 0.24, 0.20, '#f2f6ff', 1.9, 0.35],
+    [[0.85, 0.10, 1.0], 0.10, 0.85, 0.09, '#ffffff', 2.4, 0.30],
+    [[-0.95, 0.12, 0.85], 0.09, 0.80, 0.08, '#eef4ff', 2.0, 0.30],
+  ],
+  showroom: [
+    [[0.05, 1.0, -0.05], 1.25, 0.15, 0.12, '#ffffff', 7.5, 0.20],
+    [[0.10, 1.0, 0.62], 1.00, 0.07, 0.06, '#dcebff', 5.0, 0.20],
+    [[1.0, 0.45, 0.30], 0.22, 0.75, 0.16, '#ffe9cb', 4.2, 0.55],
+    [[-1.0, 0.40, -0.20], 0.20, 0.90, 0.14, '#a9d0ff', 4.6, 0.50],
+    [[0.45, 0.20, -1.0], 0.75, 0.10, 0.09, '#fff0dc', 4.0, 0.30],
+    [[-0.50, 0.25, 1.0], 0.12, 0.75, 0.10, '#9ccaff', 4.4, 0.40],
+    [[0.80, 0.15, 1.0], 0.08, 0.80, 0.07, '#ffd9b0', 4.0, 0.40],
+  ],
+  atolye: [
+    [[0.0, 1.0, -0.12], 1.35, 0.34, 0.20, '#ffffff', 3.2, 0.15],
+    [[0.0, 1.0, 0.75], 1.25, 0.20, 0.14, '#f7faff', 2.6, 0.15],
+    [[1.0, 0.45, 0.10], 0.60, 0.55, 0.26, '#ffffff', 1.9, 0.30],
+    [[-1.0, 0.45, 0.10], 0.60, 0.55, 0.26, '#f1f6ff', 1.8, 0.30],
+    [[0.30, 0.25, -1.0], 0.80, 0.34, 0.22, '#ffffff', 1.7, 0.30],
+    [[-0.20, 0.28, 1.0], 0.80, 0.28, 0.20, '#ffffff', 1.7, 0.30],
+  ],
+};
 
-  const img = g.getImageData(0, 0, size, size);
-  const d = img.data;
-  let s = 15490;
-  for (let i = 0; i < d.length; i += 4) {
-    s = (s * 16807) % 2147483647;
-    const n = ((s / 2147483647) - 0.5) * 2.4;
-    d[i] = Math.max(0, Math.min(255, d[i] + n));
-    d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
-    d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+// Titreşimli (bantsız) sonsuz fon: üstte hafif sönen duvar, ortada ışık havuzu
+export function makeBackdropTex(preset) {
+  const w = 512, h = 512, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'), lin = x => new THREE.Color(x), A = lin(preset.bgCenter), B = lin(preset.bgMid), C = lin(preset.bgEdge), img = g.createImageData(w, h), d = img.data, q = new THREE.Color();
+  let s = 15490; const yum = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const u = x / w - .47, v = y / h - .55, r = Math.hypot(u * 1.05, v * (v < 0 ? 1.0 : 1.22));
+    q.copy(A).lerp(B, yum(0.02, .46, r)).lerp(C, yum(.34, .86, r) * .92); q.convertLinearToSRGB();
+    const i = (y * w + x) * 4; s = (s * 16807) % 2147483647; const n = (s / 2147483647 - .5) * 2.2;
+    d[i] = q.r * 255 + n; d[i + 1] = q.g * 255 + n; d[i + 2] = q.b * 255 + n; d[i + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  return tex;
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.generateMipmaps = false; return tex;
 }
 
-// Sıcak merkezli, yumuşak kenarlı fotoğrafik softbox dokusu
-export function makeSoftboxTex(edgeSoft = 0.28) {
-  const size = 128;
-  const data = new Uint8Array(size * size * 4);
-  const smooth = (a, b, x) => {
-    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-    return t * t * (3 - 2 * t);
-  };
-  for (let y = 0; y < size; y++) {
-    const v = Math.abs((y / (size - 1)) * 2 - 1);
-    const fy = 1 - smooth(1 - edgeSoft, 1.0, v);
-    for (let x = 0; x < size; x++) {
-      const u = Math.abs((x / (size - 1)) * 2 - 1);
-      const fx = 1 - smooth(1 - edgeSoft, 1.0, u);
-      const core = 0.72 + 0.28 * Math.exp(-(u * u + v * v) * 2.4);
-      const val = Math.round(Math.max(0, Math.min(1, fx * fy * core)) * 255);
-      const i = (y * size + x) * 4;
-      data[i] = data[i + 1] = data[i + 2] = val;
-      data[i + 3] = 255;
-    }
-  }
-  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-  tex.colorSpace = THREE.LinearSRGBColorSpace;
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
-}
+// Eski arayüz korunur (render.js bu iki dokuyu kurup buildStudioIBL'e verir); analitik gökkubbe bunlara ihtiyaç duymaz.
+const birPiksel = () => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; };
+export const makeSoftboxTex = birPiksel;
+export const makeSpotTex = birPiksel;
 
-// Keskin metalik cıvata/türbin parlamaları için dairesel parabolik vurgu spotu
-export function makeSpotTex() {
-  const size = 96;
-  const data = new Uint8Array(size * size * 4);
-  for (let y = 0; y < size; y++) {
-    const v = (y / (size - 1)) * 2 - 1;
-    for (let x = 0; x < size; x++) {
-      const u = (x / (size - 1)) * 2 - 1;
-      const r2 = u * u + v * v;
-      const val = r2 >= 1 ? 0 : Math.round(Math.pow(1 - r2, 1.6) * 255);
-      const i = (y * size + x) * 4;
-      data[i] = data[i + 1] = data[i + 2] = val;
-      data[i + 3] = 255;
-    }
-  }
-  const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
-  tex.colorSpace = THREE.LinearSRGBColorSpace;
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-// Stüdyoya özel otomotiv HDR PMREM ortam haritası
-export function buildStudioIBL(pmrem, studioId, preset, softTex, spotTex) {
-  const s = new THREE.Scene();
-
-  s.add(new THREE.Mesh(
-    new THREE.SphereGeometry(42, 32, 20),
-    new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      uniforms: {
-        cFloor: { value: new THREE.Vector3(...preset.envFloor) },
-        cMid: { value: new THREE.Vector3(...preset.envMid) },
-        cSky: { value: new THREE.Vector3(...preset.envSky) },
-      },
-      vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform vec3 cFloor, cMid, cSky; varying vec3 p;
-        void main(){
-          float y = p.y;
-          vec3 c = mix(cFloor, cMid, smoothstep(-0.30, 0.22, y));
-          c = mix(c, cSky, smoothstep(0.32, 0.98, y));
-          gl_FragColor = vec4(c, 1.0);
-        }`,
-    })
-  ));
-
-  const panel = (x, y, z, w, h, col, intensity, black = false, tex = softTex) => {
-    const mat = black
-      ? new THREE.MeshBasicMaterial({ color: '#040507', side: THREE.DoubleSide })
-      : new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(intensity), map: tex, side: THREE.DoubleSide });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
-    m.position.set(x, y, z);
-    m.lookAt(0, 0, 0);
-    s.add(m);
-  };
-
-  if (studioId === 'showroom') {
-    // Ferrari Atelier: yüksek kontrastlı ince tepe şeridi, elektrik mavisi kenar ve sıcak egzoz vurgusu
-    panel(0, 24, -1, 28, 4.4, '#ffffff', 5.4);
-    panel(0, 21, 10, 20, 2.0, '#cfe4ff', 3.4);
-    panel(23, 12, -13, 12, 16, '#fff0d6', 3.8);
-    panel(-24, 9, -11, 8.5, 18, '#b8d8ff', 3.2);
-    panel(15, 6, 25, 18, 3.2, '#ffdfb5', 3.6);
-    panel(-16, 7, 23, 3.2, 17, '#8bc2ff', 4.2);
-    panel(0, 5, -27, 24, 2.5, '#e8f2ff', 2.8);
-    panel(16, 14, 14, 6.5, 6.5, '#ffcca0', 4.0, false, spotTex);
-    panel(-14, 16, -8, 5.5, 5.5, '#ffffff', 4.2, false, spotTex);
-    // Derin negatif dolgu şeritleri
-    panel(25, -1, 6, 14, 18, '#000', 1, true);
-    panel(-25, -1, 4, 14, 18, '#000', 1, true);
-    panel(0, -17, 0, 38, 38, '#000', 1, true);
-  } else if (studioId === 'atolye') {
-    // Teknik inceleme atölyesi: geniş nötr gün ışığı tavan bankı ve ikili yan softbox
-    panel(0, 23, -3, 32, 11, '#ffffff', 3.8);
-    panel(0, 22, 10, 28, 8, '#f4f8ff', 2.8);
-    panel(24, 10, -8, 16, 16, '#ffffff', 3.0);
-    panel(-24, 10, -8, 16, 16, '#eef4ff', 2.8);
-    panel(14, 8, 25, 20, 5.5, '#fffdf8', 2.6);
-    panel(-14, 8, 25, 20, 5.5, '#edf4ff', 2.5);
-    panel(0, 6, -27, 26, 4.0, '#ffffff', 2.4);
-    panel(12, 16, -12, 6, 6, '#ffffff', 3.4, false, spotTex);
-    panel(26, -2, 6, 10, 14, '#000', 1, true);
-    panel(-26, -2, 6, 10, 14, '#000', 1, true);
-    panel(0, -18, 0, 34, 34, '#000', 1, true);
-  } else {
-    // Giallo: çift geniş otomotiv şerit ışığı + dengeli sıcak/soğuk kontrast
-    panel(0, 23, -1, 27, 6.8, '#ffffff', 4.6);
-    panel(0, 22, 9.5, 23, 2.8, '#fff5e6', 3.1);
-    panel(22, 11, -13, 14, 16, '#fff4e0', 3.8);
-    panel(-25, 9, -11, 10, 19, '#d6e7ff', 3.0);
-    panel(14, 7, 25, 18, 3.8, '#fff0d8', 3.3);
-    panel(-16, 6, 23, 3.6, 15, '#d9e8ff', 3.1);
-    panel(0, 5, -27, 24, 2.8, '#ffffff', 2.6);
-    panel(15, 15, -10, 6.0, 6.0, '#fff9eb', 4.2, false, spotTex);
-    panel(-15, 13, 14, 5.5, 5.5, '#e8f1ff', 3.4, false, spotTex);
-    panel(26, -1, 6, 11, 17, '#000', 1, true);
-    panel(-26, -1, 4, 11, 17, '#000', 1, true);
-    panel(0, -18, 0, 35, 35, '#000', 1, true);
-  }
-
-  const rt = pmrem.fromScene(s, 0.008);
-  s.traverse(o => {
-    if (o.isMesh) {
-      o.geometry.dispose();
-      o.material.dispose();
-    }
-  });
+// Stüdyo ortam haritası: fon renginde aydınlık zemin, orta tonlu duvar, geçişli softbox'lar. Metalin orta tonu buradan gelir.
+export function buildStudioIBL(pmrem, studioId, preset) {
+  const f = x => Number(x).toFixed(4), v3 = a => `vec3(${a.map(f).join(',')})`;
+  const kutu = (KUTULAR[studioId] || KUTULAR.giallo).map(([n, w, h, s, c, k, gr]) => { const q = new THREE.Color(c); return `c += kutu(d, normalize(${v3(n)}), vec2(${f(w)},${f(h)}), ${f(s)}, ${v3([q.r * k, q.g * k, q.b * k])}, ${f(gr)});`; }).join('\n');
+  const s = new THREE.Scene(), geo = new THREE.SphereGeometry(42, 48, 32);
+  const mat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false,
+    vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 p;
+      vec3 kutu(vec3 d, vec3 n, vec2 b, float s, vec3 col, float gr) {
+        float k = dot(d, n); if (k < 0.05) return vec3(0.0);
+        vec3 up = abs(n.y) > 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0), r = normalize(cross(up, n)), u = cross(n, r), q = d / k;
+        vec2 a = vec2(dot(q, r), dot(q, u)), e = smoothstep(b + s * 0.5, b - s * 0.5, abs(a));
+        return col * (e.x * e.y * (1.0 + gr * clamp(a.y / b.y, -1.0, 1.0)) * (1.0 - 0.22 * dot(a / b, a / b) * 0.5));
+      }
+      void main(){
+        vec3 d = normalize(p);
+        vec3 c = mix(${v3(preset.envZemin)}, ${v3(preset.envDuvar)}, smoothstep(-0.16, 0.10, d.y));
+        c = mix(c, ${v3(preset.envTavan)}, smoothstep(0.12, 0.80, d.y));
+        c *= mix(1.0, 0.72, smoothstep(-0.35, -1.0, d.y));
+        ${kutu}
+        gl_FragColor = vec4(c, 1.0);
+      }` });
+  s.add(new THREE.Mesh(geo, mat));
+  const rt = pmrem.fromScene(s, 0.004);
+  geo.dispose(); mat.dispose();
   return rt;
 }
 
-// Çok loblu eliptik motor izi temas gölgesi (kuru karter + çift turbo + arka egzoz)
+// ---------- Temas gölgesi: motorun gerçek izinden (hacim alanı) ----------
+// Düzlem render.js'te 1400 x 1750 mm, merkez z = 85 mm. Hacim kurulana kadar boş durur.
+const TW = 140, TH = 175, TX = -700, TZ = 85 - 875; let sonIz = null; const temasDokulari = [];
+function izBoya(o) {
+  const c = o.tuval, g = c.getContext('2d'), k = document.createElement('canvas'); k.width = TW; k.height = TH;
+  const kg = k.getContext('2d'), im = kg.createImageData(TW, TH), q = o.renk;
+  for (let i = 0; i < TW * TH; i++) { im.data[i * 4] = q[0]; im.data[i * 4 + 1] = q[1]; im.data[i * 4 + 2] = q[2]; im.data[i * 4 + 3] = sonIz ? sonIz[i] * 255 : 0; }
+  kg.putImageData(im, 0, 0); g.clearRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(k, 0, 0, c.width, c.height); o.tex.needsUpdate = true;
+}
 export function makeContactShadowTex(colorHex) {
-  const size = 512;
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  const col = new THREE.Color(colorHex);
-  const rgb = `${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)}`;
-
-  const drawLobe = (cx, cy, rx, ry, alpha) => {
-    g.save();
-    g.translate(cx, cy);
-    g.scale(rx, ry);
-    const grad = g.createRadialGradient(0, 0, 0.05, 0, 0, 1.0);
-    grad.addColorStop(0.0, `rgba(${rgb}, ${alpha})`);
-    grad.addColorStop(0.45, `rgba(${rgb}, ${alpha * 0.55})`);
-    grad.addColorStop(0.78, `rgba(${rgb}, ${alpha * 0.16})`);
-    grad.addColorStop(1.0, `rgba(${rgb}, 0.0)`);
-    g.fillStyle = grad;
-    g.beginPath();
-    g.arc(0, 0, 1.0, 0, Math.PI * 2);
-    g.fill();
-    g.restore();
-  };
-
-  // Ana blok / kuru karter yoğun çekirdeği
-  drawLobe(256, 236, 136, 178, 0.86);
-  // İki yandaki turbo ve manifold penumbrası
-  drawLobe(148, 258, 92, 118, 0.44);
-  drawLobe(364, 258, 92, 118, 0.44);
-  // Arka MGU-K / katalizör yumuşak izi
-  drawLobe(256, 355, 118, 102, 0.36);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const c = document.createElement('canvas'); c.width = 280; c.height = 350; const col = new THREE.Color(colorHex).convertLinearToSRGB();
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; const o = { tuval: c, tex, renk: [col.r * 255, col.g * 255, col.b * 255] };
+  temasDokulari.push(o); izBoya(o); return tex;
+}
+// Zemin noktasının üstündeki voksel dilimleri: alçak dilim keskin ve koyu, yüksek dilim geniş ve soluk iz bırakır
+export function temasGolgesiYaz(veri, [NX, NY, NZ], MIN, VX, zemin) {
+  const acik = new Float32Array(TW * TH).fill(1), A = new Float32Array(TW * TH), T = new Float32Array(TW * TH);
+  const dilim = [[0, 30], [30, 80], [80, 150], [150, 240], [240, 360], [360, 560]];
+  for (const [h0, h1] of dilim) {
+    A.fill(0); const y0 = Math.max(0, Math.floor((zemin + h0 - MIN[1]) / VX)), y1 = Math.min(NY, Math.ceil((zemin + h1 - MIN[1]) / VX)); if (y1 <= y0) continue;
+    for (let z = 0; z < NZ; z++) for (let x = 0; x < NX; x++) { let m = 0; for (let y = y0; y < y1; y++) { const a = veri[(x + NX * (y + NY * z)) * 4 + 3]; if (a > m) m = a; }
+      if (!m) continue; const tx = Math.round((MIN[0] + (x + .5) * VX - TX) / 10), tz = Math.round((MIN[2] + (z + .5) * VX - TZ) / 10); if (tx >= 0 && tz >= 0 && tx < TW && tz < TH) A[tz * TW + tx] = m / 255; }
+    const hm = (h0 + h1) / 2, r = Math.max(1, Math.round(hm / 10 * .62)), g = 1 / (1 + (hm / 250) ** 2) * .86;
+    for (let p = 0; p < 2; p++) for (const yatay of [1, 0]) { const n = yatay ? TW : TH, m = yatay ? TH : TW, ad = yatay ? 1 : TW, sr = yatay ? TW : 1, k = 1 / (2 * r + 1);
+      for (let j = 0; j < m; j++) { let s = 0; const o = j * sr; for (let i = 0; i <= Math.min(r, n - 1); i++) s += A[o + i * ad]; for (let i = 0; i < n; i++) { T[o + i * ad] = s * k; if (i + r + 1 < n) s += A[o + (i + r + 1) * ad]; if (i - r >= 0) s -= A[o + (i - r) * ad]; } } A.set(T); }
+    for (let i = 0; i < acik.length; i++) acik[i] *= 1 - g * Math.min(1, A[i]);
+  }
+  sonIz = acik.map((v, i) => { const x = i % TW, z = i / TW | 0, k = Math.min(1, Math.min(x, TW - 1 - x, z, TH - 1 - z) / 12); return Math.pow(1 - v, 1.15) * k; });
+  temasDokulari.forEach(izBoya);
 }
 
 // Tek geçişli birleşik çıkış katmanı: Tone Mapping + sRGB + FidelityFX CAS + Vibrance + Contrast + IGN Dither

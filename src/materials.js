@@ -1,6 +1,8 @@
 // Ortak PBR malzeme kütüphanesi. M.h.* = gövde (kesit/röntgenden etkilenir), M.* = iç/hareketli parça.
-// Hızlı typed-array prosedürel heightfield -> tangent-space normal, roughness ve cavity-albedo üretimi.
+// Her yüzey ailesi TEK bir RGBA doku kullanır: RG = yükseklik eğimi, B = pürüzlülük sapması, A = çukur kararması.
+// Döküm/boya/plastik dokuları parçanın mm konumundan kutu izdüşümüyle örneklenir: UV'den bağımsız, her parçada gerçek ölçekte.
 import * as THREE from 'three';
+import { ALAN, ALAN_PARS, ALAN_UYGULA } from './hacim.js';
 
 export const CLIP = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1e6); // dünya uzayı (desimetre)
 
@@ -57,128 +59,6 @@ function tileValueNoise(w, h, cells, rng) {
   return out;
 }
 
-function fbmField(w, h, octaves, seed) {
-  const rng = makeRng(seed);
-  const out = new Float32Array(w * h);
-  let sumW = 0;
-  for (const [cells, amp] of octaves) {
-    const n = tileValueNoise(w, h, cells, rng);
-    for (let i = 0; i < out.length; i++) out[i] += n[i] * amp;
-    sumW += amp;
-  }
-  const inv = 1 / (sumW || 1);
-  for (let i = 0; i < out.length; i++) out[i] *= inv;
-  return out;
-}
-
-function makeDataTex(data, w, h, srgb, rx, ry, maxAniso) {
-  const tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(rx, ry);
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.generateMipmaps = true;
-  tex.anisotropy = maxAniso;
-  if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
-}
-
-// Periyodik (dikişsiz) Sobel yükseklik -> tangent-space normal DataTexture
-function heightToNormalTex(H, w, h, strength, rx, ry, maxAniso) {
-  const data = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    const ym = ((y - 1 + h) % h) * w;
-    const yc = y * w;
-    const yp = ((y + 1) % h) * w;
-    for (let x = 0; x < w; x++) {
-      const xm = (x - 1 + w) % w;
-      const xp = (x + 1) % w;
-      const tl = H[ym + xm], t = H[ym + x], tr = H[ym + xp];
-      const l = H[yc + xm], r = H[yc + xp];
-      const bl = H[yp + xm], b = H[yp + x], br = H[yp + xp];
-      const dx = ((tr + 2 * r + br) - (tl + 2 * l + bl)) * strength;
-      const dy = ((bl + 2 * b + br) - (tl + 2 * t + tr)) * strength;
-      const invL = 1 / Math.hypot(dx, dy, 1);
-      const i = (yc + x) * 4;
-      data[i] = Math.max(0, Math.min(255, Math.round((-dx * invL * 0.5 + 0.5) * 255)));
-      data[i + 1] = Math.max(0, Math.min(255, Math.round((dy * invL * 0.5 + 0.5) * 255)));
-      data[i + 2] = Math.max(0, Math.min(255, Math.round((invL * 0.5 + 0.5) * 255)));
-      data[i + 3] = 255;
-    }
-  }
-  return makeDataTex(data, w, h, false, rx, ry, maxAniso);
-}
-
-// Yükseklik -> roughness DataTexture (lineer uzay)
-function heightToRoughTex(H, w, h, lo, hi, rx, ry, maxAniso, invert = false) {
-  const data = new Uint8Array(w * h * 4);
-  const span = hi - lo;
-  for (let i = 0; i < w * h; i++) {
-    const u = invert ? 1 - H[i] : H[i];
-    const v = Math.max(0, Math.min(255, Math.round((lo + u * span) * 255)));
-    const p = i * 4;
-    data[p] = data[p + 1] = data[p + 2] = v;
-    data[p + 3] = 255;
-  }
-  return makeDataTex(data, w, h, false, rx, ry, maxAniso);
-}
-
-// Hafif döküm çukur/ton varyasyonu (sRGB albedo çarpanı: 228..255)
-function buildCastAlbedo(H, w, h, rx, ry, maxAniso) {
-  const data = new Uint8Array(w * h * 4);
-  for (let i = 0; i < w * h; i++) {
-    const v = Math.max(218, Math.min(255, Math.round(224 + H[i] * 31)));
-    const p = i * 4;
-    data[p] = v;
-    data[p + 1] = v;
-    data[p + 2] = Math.min(255, v + 1);
-    data[p + 3] = 255;
-  }
-  return makeDataTex(data, w, h, true, rx, ry, maxAniso);
-}
-
-function canvasTex(w, h, fn, srgb, rx, ry, maxAniso) {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  fn(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(rx, ry);
-  t.anisotropy = maxAniso;
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-// Dikişsiz yönlü fırça / CNC torna çizgi dokusu
-function brushedField(w, h, seed, horiz = true) {
-  const rng = makeRng(seed);
-  const H = new Float32Array(w * h);
-  const fine = tileValueNoise(w, h, 32, rng);
-  const len = horiz ? h : w;
-  const bands = new Float32Array(len);
-  let acc = 0.5;
-  for (let i = 0; i < len; i++) {
-    acc += (rng() - 0.5) * 0.28;
-    if (acc < 0.14) acc = 0.14;
-    else if (acc > 0.86) acc = 0.86;
-    bands[i] = acc;
-  }
-  const tauInvW = (Math.PI * 2) / w;
-  for (let y = 0; y < h; y++) {
-    const off = y * w;
-    for (let x = 0; x < w; x++) {
-      const idx = off + x;
-      const b = horiz ? bands[y] : bands[x];
-      const wave = 0.5 + 0.5 * Math.sin((horiz ? x : y) * tauInvW * (3 + (idx & 3)));
-      const v = b * 0.68 + fine[idx] * 0.20 + wave * 0.04 + rng() * 0.08;
-      H[idx] = v < 0 ? 0 : v > 1 ? 1 : v;
-    }
-  }
-  return H;
-}
-
 // Silindir gömleği 45°/135° çapraz plato honlama deseni (Math.pow yerine hızlı çarpım)
 function crossHatchField(w, h, seed) {
   const rng = makeRng(seed);
@@ -205,380 +85,185 @@ function crossHatchField(w, h, seed) {
   return H;
 }
 
-// 2x2 dimi (twill) karbon fiber dokusu — saf Uint8Array DataTexture (Canvas fillRect yok!)
-function buildCarbonMaps(size, rx, ry, maxAniso, matte) {
-  const albedo = new Uint8Array(size * size * 4);
-  const H = new Float32Array(size * size);
-  const R = new Float32Array(size * size);
-  const cells = 16; // doku başına 4 tam 2x2 tekrar
-  const cell = size / cells;
-  const invCell = 1 / cell;
-  const rng = makeRng(90154);
-
-  // Örnek başına Math.sin/pow yerine 1D profil ön hesabı (hız + yüksek hassasiyet)
-  const sinPI = new Float32Array(cell);
-  const archProf = new Float32Array(cell);
-  const fiberWave = new Float32Array(cell);
-  const gapProf = new Float32Array(cell);
-  for (let i = 0; i < cell; i++) {
-    const t = i * invCell;
-    const crown = Math.sin(t * Math.PI);
-    sinPI[i] = crown;
-    archProf[i] = 0.42 + 0.58 * Math.sin(t * Math.PI * 0.92 + 0.04 * Math.PI);
-    fiberWave[i] = 0.5 + 0.5 * Math.sin(t * Math.PI * 2 * 7.0);
-    gapProf[i] = Math.pow(crown, 0.34);
-  }
-
-  const rLo = matte ? 0.38 : 0.13;
-  const rHi = matte ? 0.64 : 0.32;
-  const rSpan = rHi - rLo;
-  const wBase = matte ? 33 : 28;
-  const wSpan = matte ? 38 : 48;
-  const fBase = matte ? 16 : 11;
-  const fSpan = matte ? 20 : 22;
-
-  for (let y = 0; y < size; y++) {
-    const cy = (y * invCell) | 0;
-    const iy = y - cy * cell;
-    const off = y * size;
-    for (let x = 0; x < size; x++) {
-      const cx = (x * invCell) | 0;
-      const ix = x - cx * cell;
-      const warp = (((cx + cy) & 3) < 2);
-      const iu = warp ? ix : iy;
-      const iv = warp ? iy : ix;
-
-      const edgeGap = gapProf[iu];
-      const arch = archProf[iv];
-      const fibers = fiberWave[iu];
-      // Şerit kesişimlerinde reçine boşluğu gölgelenmesi
-      const crevice = 0.72 + 0.28 * edgeGap;
-      const hVal = 0.14 + 0.76 * edgeGap * arch + 0.075 * fibers;
-      const idx = off + x;
-      H[idx] = hVal < 0 ? 0 : hVal > 1 ? 1 : hVal;
-
-      const base = warp ? wBase : fBase;
-      const span = warp ? wSpan : fSpan;
-      const shade = Math.max(5, Math.min(112, Math.round(
-        (base + span * edgeGap * arch + (fibers - 0.5) * 9.5 + (rng() - 0.5) * 2.2) * crevice
-      )));
-      const p = idx * 4;
-      albedo[p] = shade;
-      albedo[p + 1] = shade + 1;
-      albedo[p + 2] = Math.min(122, shade + (warp ? 5 : 2));
-      albedo[p + 3] = 255;
-
-      R[idx] = rHi - edgeGap * rSpan * 0.88;
-    }
-  }
-
-  return {
-    map: makeDataTex(albedo, size, size, true, rx, ry, maxAniso),
-    normalMap: heightToNormalTex(H, size, size, matte ? 1.65 : 1.25, rx, ry, maxAniso),
-    roughnessMap: heightToRoughTex(R, size, size, 0, 1, rx, ry, maxAniso, false),
-  };
+// Periyodik kutu bulanıklığı (kayan toplam), iki geçiş = yumuşak çekirdek
+function bulanik(A, w, h, r, T, O) {
+  const k = 1 / (2 * r + 1);
+  for (let y = 0; y < h; y++) { const o = y * w; let s = 0; for (let x = -r; x <= r; x++) s += A[o + ((x + w) % w)]; for (let x = 0; x < w; x++) { T[o + x] = s * k; s += A[o + ((x + r + 1) % w)] - A[o + ((x - r + w) % w)]; } }
+  for (let x = 0; x < w; x++) { let s = 0; for (let y = -r; y <= r; y++) s += T[((y + h) % h) * w + x]; for (let y = 0; y < h; y++) { O[y * w + x] = s * k; s += T[((y + r + 1) % h) * w + x] - T[((y - r + h) % h) * w + x]; } }
+  return O;
 }
-
-// Kırışık (crackle/wrinkle) Ferrari külbütör boyası — domain-warped ridged FBM (hızlı ve keskin)
-function buildWrinkleMaps(size, seed, rx, ry, maxAniso) {
-  const nLen = size * size;
-  const warpX = tileValueNoise(size, size, 24, makeRng(seed + 3));
-  const warpY = tileValueNoise(size, size, 24, makeRng(seed + 11));
-  const oct1 = tileValueNoise(size, size, 32, makeRng(seed + 19));
-  const oct2 = tileValueNoise(size, size, 64, makeRng(seed + 31));
-  const oct3 = tileValueNoise(size, size, 128, makeRng(seed + 47));
-  const oct4 = tileValueNoise(size, size, 256, makeRng(seed + 67));
-  const rng = makeRng(seed + 101);
-
-  const H = new Float32Array(nLen);
-  const redMap = new Uint8Array(nLen * 4);
-  const blkMap = new Uint8Array(nLen * 4);
-  const mask = size - 1;
-  const warpAmt = size * 0.042;
-
-  for (let y = 0; y < size; y++) {
-    const off = y * size;
-    for (let x = 0; x < size; x++) {
-      const i = off + x;
-      const wx = ((Math.round(x + (warpX[i] - 0.5) * warpAmt)) & mask);
-      const wy = ((Math.round(y + (warpY[i] - 0.5) * warpAmt)) & mask);
-      const wi = wy * size + wx;
-
-      // Sırtlı (ridged) kırışık ağ dokusu
-      const r1 = 1 - Math.abs(2 * oct1[wi] - 1);
-      const r2 = 1 - Math.abs(2 * oct2[wi] - 1);
-      const r3 = 1 - Math.abs(2 * oct3[wi] - 1);
-      const ridge = r1 * r1 * 0.38 + r2 * r2 * 0.36 + r3 * r3 * 0.26;
-      const grain = (oct4[i] - 0.5) * 0.24 + (rng() - 0.5) * 0.09;
-      const h = Math.max(0, Math.min(1, ridge * 0.86 + 0.08 + grain));
-      H[i] = h;
-
-      // Kırmızı külbütör boyasında çukur kararması (derin bordo #76030a -> canlı Rosso #be0814)
-      const p = i * 4;
-      const t = 0.22 + 0.78 * h;
-      redMap[p] = Math.round(118 + 72 * t);      // 118..190
-      redMap[p + 1] = Math.round(3 + 6 * h * h); // 3..9
-      redMap[p + 2] = Math.round(9 + 11 * t);    // 9..20
-      redMap[p + 3] = 255;
-
-      // Siyah kırışık yağ tankı boyası
-      const bv = Math.round(18 + 20 * t);
-      blkMap[p] = bv;
-      blkMap[p + 1] = bv + 1;
-      blkMap[p + 2] = bv + 3;
-      blkMap[p + 3] = 255;
-    }
-  }
-
-  return {
-    redMap: makeDataTex(redMap, size, size, true, rx, ry, maxAniso),
-    blkMap: makeDataTex(blkMap, size, size, true, rx, ry, maxAniso),
-    normalMap: heightToNormalTex(H, size, size, 2.05, rx, ry, maxAniso),
-    roughnessMap: heightToRoughTex(H, size, size, 0.34, 0.72, rx, ry, maxAniso, true),
-  };
+const sinir = v => v < 0 ? 0 : v > 255 ? 255 : v;
+// H (mm yükseklik), B (0..1 pürüz sapması), A (0..1 çukur) -> paket doku. px = bir tekselin mm boyu; eğim ±0.5'e ölçeklenir.
+function paketle(H, Bf, Af, w, h, px, aniso) {
+  const d = new Uint8Array(w * h * 4), k = 127.5 / (2 * px * 0.5);
+  for (let y = 0; y < h; y++) { const o = y * w, u = ((y - 1 + h) % h) * w, a = ((y + 1) % h) * w;
+    for (let x = 0; x < w; x++) { const i = o + x, p = i * 4;
+      d[p] = sinir(127.5 + (H[o + (x + 1) % w] - H[o + (x - 1 + w) % w]) * k + 0.5);
+      d[p + 1] = sinir(127.5 + (H[a + x] - H[u + x]) * k + 0.5);
+      d[p + 2] = sinir((Bf ? Bf[i] : 0.5) * 255 + 0.5); d[p + 3] = sinir((Af ? Af[i] : 1) * 255 + 0.5); } }
+  const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return t;
 }
+const karis = (w, h, oct, seed) => { const r = makeRng(seed), O = new Float32Array(w * h); let s = 0; for (const [c, a] of oct) { const n = tileValueNoise(w, h, c, r); for (let i = 0; i < O.length; i++) O[i] += n[i] * a; s += a; } for (let i = 0; i < O.length; i++) O[i] /= s; return O; };
+// geniş gürültüyü 0..1 aralığına yay
+const yay = F => { let a = Infinity, b = -Infinity; for (const v of F) { if (v < a) a = v; if (v > b) b = v; } const k = 1 / (b - a || 1); for (let i = 0; i < F.length; i++) F[i] = (F[i] - a) * k; return F; };
 
-// Periyodik kabartmalı (staggered dimple) ısı kalkanı — saf matematik Float32Array
-function buildDimpleField(size) {
-  const H = new Float32Array(size * size);
-  const cols = 8;
-  const rows = 8;
-  const dx = size / cols;
-  const dy = size / rows;
-  const invRad = 1 / (dx * 0.46);
-  const invDx = 1 / dx;
-  const invDy = 1 / dy;
-
-  for (let y = 0; y < size; y++) {
-    const gy = y * invDy;
-    const ryBase = Math.floor(gy);
-    const off = y * size;
-    for (let x = 0; x < size; x++) {
-      const gx = x * invDx;
-      let best = 0;
-      for (let oy = -1; oy <= 1; oy++) {
-        const ry = ryBase + oy;
-        const shift = (ry & 1) ? 0.5 : 0;
-        const distY = (gy - (ry + 0.5)) * dy;
-        const rxBase = Math.floor(gx - shift);
-        for (let ox = -1; ox <= 1; ox++) {
-          const rx = rxBase + ox;
-          const distX = (gx - (rx + shift + 0.5)) * dx;
-          const u = Math.hypot(distX, distY) * invRad;
-          if (u < 1) {
-            // Kubbeli metal kabartma profili
-            const dome = (1 - u * u);
-            const h = dome * dome * (1 + 0.35 * u * u);
-            if (h > best) best = h;
-          }
-        }
-      }
-      H[off + x] = 0.20 + 0.80 * best;
-    }
-  }
-  return H;
+// 1) Kum döküm: 0.3–1 mm tane, seyrek gaz gözeneği, geniş ton lekesi. Karo 56 mm.
+function kumDokusu(aniso) {
+  const w = 512, px = 56 / w, H = karis(w, w, [[56, .30], [112, .42], [224, .28]], 42), leke = yay(karis(w, w, [[5, .5], [11, .3], [23, .2]], 77)), A = new Float32Array(w * w), r = makeRng(9);
+  for (let i = 0; i < H.length; i++) { const t = H[i]; A[i] = 0.80 + 0.20 * Math.min(1, Math.max(0, (t - .28) / .3)); H[i] = t * 0.34; }
+  for (let q = 0; q < 210; q++) { const cx = r() * w, cy = r() * w, R = 1.3 + r() * r() * 4.2, d = .05 + .05 * r(); const n = Math.ceil(R + 1);
+    for (let y = -n; y <= n; y++) for (let x = -n; x <= n; x++) { const u = Math.hypot(x, y) / R; if (u >= 1) continue; const i = ((cy + y + w | 0) % w) * w + ((cx + x + w | 0) % w), k = 1 - u * u; H[i] -= d * k; A[i] *= 1 - .45 * k; } }
+  return paketle(H, leke, A, w, w, px, aniso);
 }
+// 2) Kırışık boya: fark-Gauss + tanh yinelemesiyle labirent sırtlar (gerçek kırışık boyanın deseni). Karo 26 mm, dalga ~0.9 mm.
+function kirisikDokusu(aniso) {
+  const w = 256, px = 26 / w, r = makeRng(154), n = w * w; let H = new Float32Array(n), a = new Float32Array(n), b = new Float32Array(n), T = new Float32Array(n), t2 = new Float32Array(n);
+  for (let i = 0; i < n; i++) H[i] = r() - .5;
+  for (let k = 0; k < 13; k++) { bulanik(H, w, w, 1, T, t2); bulanik(t2, w, w, 1, T, a); bulanik(H, w, w, 3, T, t2); bulanik(t2, w, w, 3, T, b); for (let i = 0; i < n; i++) H[i] = Math.tanh((a[i] - b[i]) * (k < 9 ? 9 : 4.2)); }
+  bulanik(H, w, w, 1, T, a); const ince = tileValueNoise(w, w, 128, r), leke = yay(karis(w, w, [[4, .6], [9, .4]], 5)), A = new Float32Array(n), B = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const h = Math.max(0, Math.min(1, a[i] * .62 + .5)); A[i] = .42 + .58 * Math.min(1, h * 1.25); B[i] = .5 + (0.5 - h) * .55 + (leke[i] - .5) * .25; H[i] = h * .235 + ince[i] * .035; }
+  return paketle(H, B, A, w, w, px, aniso);
+}
+// 3) İşlenmiş / çekilmiş metal: ince takım izi (yatay), seyrek kılcal çizik. Karo 50 mm.
+function fircaDokusu(aniso) {
+  const w = 512, px = 50 / w, r = makeRng(3141), H = new Float32Array(w * w), B = new Float32Array(w * w); const s1 = new Float32Array(w), s2 = new Float32Array(w); let q = 0;
+  for (let y = 0; y < w; y++) { q = q * .55 + (r() - .5); s1[y] = q; s2[y] = r() - .5; } const g = tileValueNoise(w, w, 8, r), g2 = tileValueNoise(w, w, 16, r), leke = yay(karis(w, w, [[4, .5], [9, .3], [21, .2]], 31));
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const i = y * w + x, m = .45 + .55 * g[i]; H[i] = (s1[y] * .010 + s2[y] * .009 * g2[i]) * m; B[i] = .5 + s1[y] * .22 * m + (leke[i] - .5) * .55; }
+  for (let k = 0; k < 90; k++) { let x = r() * w, y = r() * w; const an = r() * 6.283, L = 20 + r() * 130, d = .004 + .010 * r(); for (let t = 0; t < L; t++) { const i = ((y + Math.sin(an) * t + 4 * w | 0) % w) * w + ((x + Math.cos(an) * t + 4 * w | 0) % w); H[i] -= d; B[i] += .10; } }
+  for (let i = 0; i < B.length; i++) B[i] = Math.max(0, Math.min(1, B[i]));
+  return paketle(H, B, null, w, w, px, aniso);
+}
+// 4) 2x2 dimi karbon: her demet kendi yönünde silindirik eğim taşır, ışık döndükçe çözgü/atkı yer değiştirir. Karo = 8 demet.
+function karbonDokusu(aniso) {
+  const w = 512, C = 8, c = w / C, H = new Float32Array(w * w), B = new Float32Array(w * w), A = new Float32Array(w * w), r = makeRng(90154), px = 16 / w;
+  const lif = Array.from({ length: c }, (_, i) => Math.sin(i / c * Math.PI * 2 * 9) * .5 + (r() - .5) * .8);
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const cx = x / c | 0, cy = y / c | 0, fx = x - cx * c, fy = y - cy * c, warp = ((cx + cy) & 3) < 2, i = y * w + x;
+    const u = (warp ? fx : fy) / c, k = (warp ? cx + cy : cx + cy) & 3, v = ((warp ? fy : fx) / c + (warp ? (k + 1) % 2 : k % 2)) * .5; // demet eni / boyunca (iki göz)
+    const en = Math.sin(u * Math.PI), boy = Math.sin(Math.min(1, Math.max(0, v)) * Math.PI), l = lif[(warp ? fx : fy) | 0];
+    H[i] = Math.pow(en, .55) * .16 + boy * .20 + l * .004; const ara = Math.min(1, en * 3.2);
+    A[i] = (warp ? .92 : .50) * (.45 + .55 * ara) * (.80 + .20 * boy) + l * .05; B[i] = warp ? .40 + l * .10 : .62 + l * .10; }
+  return paketle(H, B, A, w, w, px, aniso);
+}
+// 5) Isı kalkanı: şaşırtmalı kubbe kabartma. Karo = 4x4 kubbe (UV ile, birim = 24 mm).
+function kabartmaDokusu(aniso) {
+  const w = 256, n = 4, c = w / n, H = new Float32Array(w * w), A = new Float32Array(w * w), px = 24 / w, leke = yay(karis(w, w, [[3, .6], [7, .4]], 12));
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { let e = 9; const gy = y / c; for (let oy = -1; oy <= 1; oy++) { const ry = Math.floor(gy) + oy, sh = ((ry % 2) + 2) % 2 * .5, dy = gy - ry - .5, gx = x / c - sh, rx = Math.floor(gx); for (let ox = -1; ox <= 1; ox++) e = Math.min(e, Math.hypot(gx - rx - ox - .5, dy)); }
+    const i = y * w + x, t = Math.max(0, 1 - (e / .47) ** 2), d = t * t * (3 - 2 * t); H[i] = d * .62; A[i] = .74 + .26 * Math.min(1, d * 2.2 + .15); }
+  return paketle(H, leke, A, w, w, px, aniso);
+}
+// 6) Silindir gömleği honlaması (UV ile)
+function honDokusu(aniso) { const w = 256, H = crossHatchField(w, w, 8808), B = new Float32Array(w * w); for (let i = 0; i < H.length; i++) { B[i] = .5 + (.7 - H[i]) * .5; H[i] *= .035; } return paketle(H, B, null, w, w, 20 / w, aniso); }
 
-// Isı menekselenmeli (heat-tempered) Inconel egzoz renk ve yüzey haritası
-function buildInconelMaps(maxAniso) {
-  const w = 512, h = 128;
-  const rng = makeRng(15488);
-  const map = canvasTex(w, h, (g, W, H) => {
-    const l = g.createLinearGradient(0, 0, W, 0);
-    [
-      ['#a87f56', 0.00], // port çıkışı sıcak bronz/saman
-      ['#8a5984', 0.10], // mor-menekşe oksit
-      ['#456092', 0.21], // kobalt ısı mavisi
-      ['#6e657a', 0.30], // geçiş menekşe-gri
-      ['#9f8669', 0.43], // sıcak şampanya
-      ['#b49670', 0.62], // altın-bronz inconel
-      ['#927d6f', 0.80], // koyu bronz
-      ['#7f7976', 1.00], // uç paslanmaz-gri
-    ].forEach(([c, s]) => l.addColorStop(s, c));
-    g.fillStyle = l;
-    g.fillRect(0, 0, W, H);
-    // İnce boru hadde çizgileri
-    for (let i = 0; i < 180; i++) {
-      g.fillStyle = rng() > 0.5 ? 'rgba(255,246,232,0.05)' : 'rgba(18,14,24,0.06)';
-      g.fillRect(0, rng() * H, W, 1 + rng() * 1.4);
-    }
-    // TIG kaynak oksit şeritleri ve mikro pul (ripple) dokusu
-    for (const bx of [0.22, 0.55, 0.82]) {
-      const px = bx * W;
-      const wg = g.createLinearGradient(px - 12, 0, px + 12, 0);
-      wg.addColorStop(0.0, 'rgba(60,40,80,0)');
-      wg.addColorStop(0.38, 'rgba(64,88,162,0.26)');
-      wg.addColorStop(0.50, 'rgba(215,180,130,0.20)');
-      wg.addColorStop(0.62, 'rgba(155,90,68,0.24)');
-      wg.addColorStop(1.0, 'rgba(60,40,80,0)');
-      g.fillStyle = wg;
-      g.fillRect(px - 12, 0, 24, H);
-      for (let ry = 0; ry < H; ry += 6) {
-        g.fillStyle = 'rgba(255,242,220,0.10)';
-        g.beginPath();
-        g.arc(px, ry + 3, 2.8, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-  }, true, 1, 1, maxAniso);
-
-  const hf = brushedField(256, 256, 7731, true);
-  const normalMap = heightToNormalTex(hf, 256, 256, 0.72, 3, 2, maxAniso);
-  const roughnessMap = heightToRoughTex(hf, 256, 256, 0.20, 0.36, 3, 2, maxAniso, true);
-  return { map, normalMap, roughnessMap };
+// Isı görmüş Inconel: port ağzında saman-mor-mavi oksit, boru boyunca şampanya-bronz, kaynak çevresinde ince halkalar (u = akış boyunca)
+export const KAYNAK_U = [0.17, 0.36, 0.60, 0.83];
+function inconelTonu(aniso) {
+  const w = 1024, h = 64, d = new Uint8Array(w * h * 4), r = makeRng(15488), n1 = karis(w, h, [[8, .5], [16, .3], [64, .2]], 66), n2 = karis(w, h, [[4, .6], [32, .4]], 67);
+  // oksit kalınlığı -> renk (sRGB): çıplak nikel, saman, altın, bakır-mor, menekşe, kobalt, açık çelik mavisi
+  const R = [[178, 175, 170], [184, 174, 154], [188, 162, 122], [158, 116, 98], [114, 90, 116], [88, 100, 136], [124, 138, 156]];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, u = x / w; let q = 2.3 * Math.exp(-u * 9) + .55 + .30 * Math.sin(u * 5.2 + .6);
+    for (const k of KAYNAK_U) { const e = Math.abs(u - k + (n2[i] - .5) * .012) / .022; q += 2.9 * Math.exp(-e * e * .9); }
+    q += (n1[i] - .5) * 1.25; q = Math.max(0, Math.min(R.length - 1.001, q)); const j = q | 0, f = q - j, p = i * 4, s = .93 + .14 * n2[i];
+    for (let c = 0; c < 3; c++) d[p + c] = sinir((R[j][c] + (R[j + 1][c] - R[j][c]) * f) * s); d[p + 3] = 255; }
+  const t = new THREE.DataTexture(d, w, h, THREE.RGBAFormat); t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return t;
 }
 
 export function createMaterials(maxAniso = 8) {
-  const A = Math.max(1, Math.min(16, maxAniso || 8));
+  const an = Math.max(1, Math.min(8, maxAniso || 8));
+  const D = { kum: kumDokusu(an), kirisik: kirisikDokusu(an), firca: fircaDokusu(an), karbon: karbonDokusu(an), kabartma: kabartmaDokusu(an), hon: honDokusu(an) };
+  const inconelMap = inconelTonu(an);
+  // Detay tarifi: [doku, karo mm (kutu) | 'uv' tekrar, normal gücü, pürüz genliği, çukur gücü, geniş ton lekesi, geniş pürüz lekesi]
+  const KUM = [D.kum, 46, .34, .08, .62, .10, .08], KUM_INCE = [D.kum, 30, .24, .07, .5, .07, .08], FIRCA = [D.firca, 50, .85, .16, 0, .05, .10], POLI = [D.kum, 21, .34, .10, .25, .05, .10], KIR = [D.kirisik, 24, .95, .36, 1, .10, .08];
 
-  // ---------- Yüksek çözünürlüklü dikişsiz PBR doku setleri ----------
-  // 1) Kum döküm alüminyum / dökme demir + ince döküm albedo varyasyonu
-  const castH = fbmField(512, 512, [[16, 0.22], [32, 0.28], [64, 0.30], [128, 0.26], [256, 0.18]], 42);
-  const castAlbedo = buildCastAlbedo(castH, 512, 512, 3.2, 3.2, A);
-  const castN = heightToNormalTex(castH, 512, 512, 1.38, 3.2, 3.2, A);
-  const castR = heightToRoughTex(castH, 512, 512, 0.35, 0.55, 3.2, 3.2, A, true);
-  const ironR = heightToRoughTex(castH, 512, 512, 0.48, 0.70, 3.2, 3.2, A, true);
-
-  // 2) Kırışık (crackle) Rosso Corsa & siyah külbütör / yağ tankı boyası
-  const crackle = buildWrinkleMaps(512, 154, 5.5, 5.5, A);
-
-  // 3) 2x2 twill karbon fiber (parlak & mat)
-  const carbonGloss = buildCarbonMaps(512, 6.5, 6.5, A, false);
-  const carbonMatte = buildCarbonMaps(512, 7.0, 7.0, A, true);
-
-  // 4) Kabartmalı alüminyum ısı kalkanı
-  const dimpleH = buildDimpleField(512);
-  const dimpleN = heightToNormalTex(dimpleH, 512, 512, 2.05, 4.2, 4.2, A);
-  const dimpleR = heightToRoughTex(dimpleH, 512, 512, 0.22, 0.42, 4.2, 4.2, A, true);
-
-  // 5) CNC / fırçalanmış metal
-  const brushH = brushedField(512, 512, 3141, true);
-  const brushN = heightToNormalTex(brushH, 512, 512, 0.52, 2.5, 2.5, A);
-  const brushR = heightToRoughTex(brushH, 512, 512, 0.22, 0.40, 2.5, 2.5, A, true);
-
-  // 6) Silindir gömleği 45°/135° honlama dokusu
-  const honeH = crossHatchField(512, 512, 8808);
-  const honeN = heightToNormalTex(honeH, 512, 512, 0.76, 4.5, 4.5, A);
-  const honeR = heightToRoughTex(honeH, 512, 512, 0.19, 0.35, 4.5, 4.5, A, true);
-
-  // 7) EPDM kauçuk & kalıplanmış teknik polimer mikro dokusu
-  const polyH = fbmField(256, 256, [[32, 0.3], [64, 0.35], [128, 0.35]], 590);
-  const polyN = heightToNormalTex(polyH, 256, 256, 0.52, 4, 4, A);
-  const rubberR = heightToRoughTex(polyH, 256, 256, 0.74, 0.90, 4, 4, A, true);
-  const plasticR = heightToRoughTex(polyH, 256, 256, 0.42, 0.62, 4, 4, A, true);
-
-  // 8) Isı rengi almış Inconel egzoz
-  const inconel = buildInconelMaps(A);
-
-  // Yalnızca fiziksel ek özellik (clearcoat, iridescence, sheen, anisotropy) gerektirenlerde MeshPhysicalMaterial kullan
-  const P = (color, metalness, roughness, x = {}) => {
-    const isPhys = x.clearcoat !== undefined || x.iridescence !== undefined || x.sheen !== undefined || x.anisotropy !== undefined;
-    return isPhys
-      ? new THREE.MeshPhysicalMaterial({ color, metalness, roughness, ...x })
-      : new THREE.MeshStandardMaterial({ color, metalness, roughness, ...x });
+  // Yalnızca clearcoat gerektirenler MeshPhysicalMaterial; diğerleri Standard (ucuz)
+  const P = (color, metalness, roughness, detay = null, x = {}) => {
+    const { uv, ...o } = x, m = o.clearcoat !== undefined ? new THREE.MeshPhysicalMaterial({ color, metalness, roughness, ...o }) : new THREE.MeshStandardMaterial({ color, metalness, roughness, ...o });
+    m.userData.detay = detay; m.userData.detayUV = uv || null; return m;
   };
 
   // ---------- İç ve hareketli parçalar ----------
   const M = {
-    steel: P('#c4c8ce', 1, 0.25, { normalMap: brushN, normalScale: new THREE.Vector2(0.18, 0.18), roughnessMap: brushR }),
-    steelDark: P('#686d74', 1, 0.35, { normalMap: brushN, normalScale: new THREE.Vector2(0.22, 0.22), roughnessMap: brushR }),
-    polished: P('#e8ecf2', 1, 0.10, { envMapIntensity: 1.16 }),
-    brushed: P('#c8cbd0', 1, 0.30, { normalMap: brushN, normalScale: new THREE.Vector2(0.45, 0.45), roughnessMap: brushR }),
-    crank: P('#8f949a', 1, 0.31, { map: castAlbedo, normalMap: castN, normalScale: new THREE.Vector2(0.32, 0.32), roughnessMap: castR }),
-    journal: P('#eff2f6', 1, 0.09, { envMapIntensity: 1.22 }),
-    rod: P('#aba8a2', 1, 0.31, { normalMap: brushN, normalScale: new THREE.Vector2(0.28, 0.28), roughnessMap: brushR }),
-    piston: P('#d8dade', 1, 0.26, { normalMap: brushN, normalScale: new THREE.Vector2(0.22, 0.22), roughnessMap: brushR }),
-    pistonCrown: P('#8b867f', 0.92, 0.46, { normalMap: castN, normalScale: new THREE.Vector2(0.35, 0.35) }),
-    graphite: P('#26282b', 0.25, 0.56, { normalMap: polyN, normalScale: new THREE.Vector2(0.2, 0.2) }),
-    ring: P('#52575f', 1, 0.22, { envMapIntensity: 1.12 }),
-    alu: P('#ccd0d4', 1, 0.41, { map: castAlbedo, normalMap: castN, normalScale: new THREE.Vector2(0.50, 0.50), roughnessMap: castR }),
-    aluMach: P('#dfe3e8', 1, 0.23, { normalMap: brushN, normalScale: new THREE.Vector2(0.24, 0.24), roughnessMap: brushR }),
-    bronze: P('#c48e47', 1, 0.26, { normalMap: brushN, normalScale: new THREE.Vector2(0.22, 0.22), roughnessMap: brushR }),
-    brass: P('#d4ae54', 1, 0.24, { normalMap: brushN, normalScale: new THREE.Vector2(0.20, 0.20), roughnessMap: brushR }),
-    copper: P('#cc6f3e', 1, 0.23, { clearcoat: 0.42, clearcoatRoughness: 0.16, normalMap: brushN, normalScale: new THREE.Vector2(0.18, 0.18) }),
-    titanium: P('#969089', 1, 0.30, { iridescence: 0.34, iridescenceIOR: 1.4, iridescenceThicknessRange: [160, 380], normalMap: brushN, normalScale: new THREE.Vector2(0.24, 0.24) }),
-    valveI: P('#c9ced4', 1, 0.20, { envMapIntensity: 1.12 }),
-    valveE: P('#8f7f72', 1, 0.29, { iridescence: 0.18, iridescenceIOR: 1.4, iridescenceThicknessRange: [150, 320] }),
-    spring: P('#485b7e', 0.92, 0.28),
-    chain: P('#7e776b', 1, 0.30, { normalMap: castN, normalScale: new THREE.Vector2(0.2, 0.2) }),
-    black: P('#141618', 0.12, 0.50, { normalMap: polyN, normalScale: new THREE.Vector2(0.22, 0.22), roughnessMap: plasticR }),
-    rubber: P('#121315', 0.0, 0.86, { normalMap: polyN, normalScale: new THREE.Vector2(0.32, 0.32), roughnessMap: rubberR }),
-    plastic: P('#1d1f22', 0.04, 0.58, { normalMap: polyN, normalScale: new THREE.Vector2(0.24, 0.24), roughnessMap: plasticR }),
-    orange: P('#f4660c', 0.0, 0.36, { clearcoat: 0.46, clearcoatRoughness: 0.20, normalMap: polyN, normalScale: new THREE.Vector2(0.18, 0.18) }),
-    ceramic: P('#f2efe8', 0.0, 0.24, { clearcoat: 0.48, clearcoatRoughness: 0.14 }),
-    bolt: P('#b8bcc2', 1, 0.24, { envMapIntensity: 1.14 }),
-    boltBlack: P('#272a2e', 0.85, 0.35),
-    gold: P('#e0ba56', 1, 0.24, { envMapIntensity: 1.16 }),
-    magnet: P('#3a3f47', 1, 0.32, { normalMap: brushN, normalScale: new THREE.Vector2(0.2, 0.2) }),
+    steel: P('#c3c6ca', 1, 0.27, FIRCA),
+    steelDark: P('#74787e', 1, 0.38, FIRCA),
+    polished: P('#e6e8ec', 1, 0.10),
+    brushed: P('#c9ccd0', 1, 0.33, [D.firca, 50, 1.5, .22, 0, .05, .10]),
+    crank: P('#8d9196', 1, 0.42, KUM_INCE),
+    journal: P('#eceef1', 1, 0.09),
+    rod: P('#a9a7a3', 1, 0.36, KUM_INCE),
+    piston: P('#d6d8dc', 1, 0.30, FIRCA),
+    pistonCrown: P('#8b867f', 0.92, 0.48, KUM_INCE),
+    graphite: P('#26282b', 0.25, 0.56, POLI),
+    ring: P('#52575f', 1, 0.24),
+    alu: P('#b9bcbf', 1, 0.50, KUM),
+    aluMach: P('#dcdfe3', 1, 0.26, FIRCA),
+    bronze: P('#c48e47', 1, 0.30, FIRCA),
+    brass: P('#cfa94f', 1, 0.28, FIRCA),
+    copper: P('#cc7043', 1, 0.28, FIRCA),
+    titanium: P('#a39d95', 1, 0.33, FIRCA),
+    valveI: P('#c9ced4', 1, 0.20),
+    valveE: P('#8f7f72', 1, 0.29),
+    spring: P('#485b7e', 0.92, 0.30),
+    chain: P('#7e776b', 1, 0.34, KUM_INCE),
+    black: P('#17191b', 0.0, 0.46, POLI),
+    rubber: P('#141517', 0.0, 0.74, POLI),
+    plastic: P('#1c1e20', 0.0, 0.52, POLI),
+    orange: P('#f4660c', 0.0, 0.38, POLI),
+    ceramic: P('#f2efe8', 0.0, 0.22),
+    bolt: P('#c2c3c4', 1, 0.27),
+    boltBlack: P('#2b2d30', 0.75, 0.40),
+    cinko: P('#b9ad86', 1, 0.33),
+    gold: P('#e0ba56', 1, 0.24),
+    magnet: P('#3a3f47', 1, 0.34, FIRCA),
   };
 
   // ---------- Gövde malzemeleri (kesit / röntgen destekli) ----------
   const H = {
-    alu: P('#c4c8cc', 1, 0.45, { map: castAlbedo, normalMap: castN, normalScale: new THREE.Vector2(0.70, 0.70), roughnessMap: castR, envMapIntensity: 1.02 }),
-    aluDark: P('#8a8e93', 1, 0.50, { map: castAlbedo, normalMap: castN, normalScale: new THREE.Vector2(0.66, 0.66), roughnessMap: castR }),
-    aluMach: P('#dde2e7', 1, 0.23, { normalMap: brushN, normalScale: new THREE.Vector2(0.24, 0.24), roughnessMap: brushR, envMapIntensity: 1.06 }),
-    iron: P('#5a5652', 0.90, 0.62, { map: castAlbedo, normalMap: castN, normalScale: new THREE.Vector2(0.95, 0.95), roughnessMap: ironR }),
-    liner: P('#adb1b6', 1, 0.21, { normalMap: honeN, normalScale: new THREE.Vector2(0.44, 0.44), roughnessMap: honeR, clearcoat: 0.25, clearcoatRoughness: 0.20 }),
-    red: P('#ffffff', 0.02, 0.56, {
-      map: crackle.redMap, normalMap: crackle.normalMap, normalScale: new THREE.Vector2(1.35, 1.35), roughnessMap: crackle.roughnessMap,
-      clearcoat: 0.16, clearcoatRoughness: 0.38, sheen: 0.08, sheenRoughness: 0.62,
-      sheenColor: new THREE.Color('#e02832'), envMapIntensity: 0.72,
-    }),
-    blackCrackle: P('#ffffff', 0.16, 0.56, {
-      map: crackle.blkMap, normalMap: crackle.normalMap, normalScale: new THREE.Vector2(0.95, 0.95), roughnessMap: crackle.roughnessMap,
-      clearcoat: 0.10, clearcoatRoughness: 0.48,
-    }),
-    carbon: P('#ffffff', 0.24, 0.28, {
-      map: carbonGloss.map, normalMap: carbonGloss.normalMap, normalScale: new THREE.Vector2(0.76, 0.76),
-      roughnessMap: carbonGloss.roughnessMap, clearcoat: 1.0, clearcoatRoughness: 0.045,
-      envMapIntensity: 1.20,
-    }),
-    carbonMatt: P('#ffffff', 0.18, 0.50, {
-      map: carbonMatte.map, normalMap: carbonMatte.normalMap, normalScale: new THREE.Vector2(0.90, 0.90),
-      roughnessMap: carbonMatte.roughnessMap, clearcoat: 0.22, clearcoatRoughness: 0.34,
-      envMapIntensity: 0.98,
-    }),
-    shield: P('#dcd9d0', 0.95, 0.25, {
-      normalMap: dimpleN, normalScale: new THREE.Vector2(1.35, 1.35), roughnessMap: dimpleR,
-      envMapIntensity: 1.12,
-    }),
-    inconel: P('#ffffff', 1, 0.28, {
-      map: inconel.map, normalMap: inconel.normalMap, normalScale: new THREE.Vector2(0.40, 0.40),
-      roughnessMap: inconel.roughnessMap, iridescence: 0.44, iridescenceIOR: 1.45,
-      iridescenceThicknessRange: [180, 420], envMapIntensity: 1.18,
-    }),
-    inconelPlain: P('#a28e78', 1, 0.30, {
-      normalMap: brushN, normalScale: new THREE.Vector2(0.30, 0.30), roughnessMap: brushR,
-      iridescence: 0.28, iridescenceIOR: 1.42, iridescenceThicknessRange: [170, 360],
-    }),
-    black: P('#16181a', 0.12, 0.50, { normalMap: polyN, normalScale: new THREE.Vector2(0.24, 0.24), roughnessMap: plasticR }),
-    rubber: P('#111214', 0.0, 0.85, { normalMap: polyN, normalScale: new THREE.Vector2(0.38, 0.38), roughnessMap: rubberR }),
-    plastic: P('#1e2024', 0.04, 0.56, { normalMap: polyN, normalScale: new THREE.Vector2(0.26, 0.26), roughnessMap: plasticR }),
+    alu: P('#b4b7ba', 1, 0.53, KUM),
+    aluDark: P('#85888c', 1, 0.52, KUM),
+    aluMach: P('#dcdfe3', 1, 0.27, FIRCA),
+    boru: P('#d3d6da', 1, 0.25, [D.firca, 'uv', .30, .10, 0, .04, .12], { uv: [2, 3] }),
+    iron: P('#6b625a', 1, 0.60, [D.kum, 44, .60, .14, .8, .20, .14]),
+    liner: P('#b4b7bb', 1, 0.24, [D.hon, 'uv', 1, .12, 0, 0, 0], { uv: [4.5, 4.5] }),
+    red: P('#a50b11', 0.0, 0.42, KIR),
+    blackCrackle: P('#212326', 0.0, 0.50, KIR),
+    carbon: P('#34363a', 0.30, 0.42, [D.karbon, 'uv', .75, .30, 1, 0, 0], { uv: [6.25, 6.25], clearcoat: 1.0, clearcoatRoughness: 0.05 }),
+    carbonMatt: P('#303236', 0.30, 0.48, [D.karbon, 'uv', .75, .30, 1, 0, 0], { uv: [6.25, 6.25], clearcoat: .35, clearcoatRoughness: 0.28 }),
+    shield: P('#cfcdc7', 1, 0.33, [D.kabartma, 'uv', .85, .10, .9, .10, .16], { uv: [4.17, 4.17] }),
+    inconel: P('#ffffff', 1, 0.27, [D.firca, 'uv', .35, .10, 0, .05, .14], { uv: [6, 2], map: inconelMap }),
+    inconelPlain: P('#b3a48c', 1, 0.30, FIRCA),
+    black: P('#191b1d', 0.0, 0.46, POLI),
+    rubber: P('#141517', 0.0, 0.72, POLI),
+    plastic: P('#1e2023', 0.0, 0.52, POLI),
   };
 
-  // Canlı termal kızarma & kesit düzlemi kenar vurgusu uniform'ları
+  // Canlı termal kızarma & kesit düzlemi uniform'ları
   const uHeat = { value: 0 };
   const uHeatPulse = { value: 0 };
   const uClipPlane = { value: new THREE.Vector4(CLIP.normal.x, CLIP.normal.y, CLIP.normal.z, CLIP.constant) };
 
-  for (const [k, m] of Object.entries(H)) {
-    m.name = 'h.' + k;
-    m.userData.housing = true;
-    m.userData.cut = { value: 0 };
-    const hasHeat = k === 'inconel' || k === 'iron';
-    m.customProgramCacheKey = () => `sf90-housing-v2-${hasHeat ? k : 'std'}`;
+  // Vokselde kullanılan ortalama renk (dokulu malzemede renk çarpanı beyazdır)
+  H.inconel.userData.ort = new THREE.Color('#ab9672'); H.carbon.userData.ort = new THREE.Color('#101113'); H.carbonMatt.userData.ort = new THREE.Color('#111214');
+
+  const yama = (m, k, govde) => {
+    const hasHeat = govde && (k === 'inconel' || k === 'iron'), dt = m.userData.detay, tip = !dt ? 0 : dt[1] === 'uv' ? 2 : 1;
+    if (govde) { m.userData.housing = true; m.userData.cut = { value: 0 }; }
+    m.customProgramCacheKey = () => `sf90-v3-${govde ? 'g' : 'i'}${tip}${hasHeat ? k : ''}`;
+    const uD = dt && { value: new THREE.Vector4(tip === 1 ? 1 / dt[1] : 1, dt[2], dt[3], dt[4]) }, uM = dt && { value: new THREE.Vector4(dt[5], dt[6], m.userData.detayUV?.[0] || 1, m.userData.detayUV?.[1] || 1) };
+    m.userData.uDetay = uD; m.userData.uGenis = uM;
 
     m.onBeforeCompile = s => {
-      s.uniforms.uCut = m.userData.cut;
-      s.uniforms.uClipPlane = uClipPlane;
-      if (hasHeat) {
-        s.uniforms.uHeat = uHeat;
-        s.uniforms.uHeatPulse = uHeatPulse;
-      }
+      Object.assign(s.uniforms, ALAN); s.uniforms.uClipPlane = uClipPlane;
+      if (govde) s.uniforms.uCut = m.userData.cut;
+      if (dt) { s.uniforms.tDetay = { value: dt[0] }; s.uniforms.uDetay = uD; s.uniforms.uGenis = uM; }
+      if (hasHeat) { s.uniforms.uHeat = uHeat; s.uniforms.uHeatPulse = uHeatPulse; }
 
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vObjPos;\nvarying vec3 vWorldPosCut;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjPos = position;')
+        .replace('#include <common>', `#include <common>
+varying vec3 vObjPos;
+varying vec3 vWorldPosCut;
+${tip === 1 ? 'varying vec3 vObjNor;' : ''}${tip === 2 ? 'varying vec2 vSfUv;' : ''}`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+vObjPos = position;${tip === 1 ? ' vObjNor = normal;' : ''}${tip === 2 ? ' vSfUv = uv;' : ''}`)
         .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
 vec4 sf90Wp = vec4(transformed, 1.0);
 #ifdef USE_INSTANCING
@@ -586,15 +271,42 @@ vec4 sf90Wp = vec4(transformed, 1.0);
 #endif
 vWorldPosCut = (modelMatrix * sf90Wp).xyz;`);
 
-      let frag = s.fragmentShader.replace(
-        '#include <common>',
-        `#include <common>
-uniform float uCut;
+      let frag = s.fragmentShader.replace('#include <common>', `#include <common>
+${govde ? 'uniform float uCut;' : ''}
 uniform vec4 uClipPlane;
 ${hasHeat ? 'uniform float uHeat;\nuniform float uHeatPulse;' : ''}
 varying vec3 vObjPos;
-varying vec3 vWorldPosCut;`
-      );
+varying vec3 vWorldPosCut;
+${dt ? 'uniform sampler2D tDetay;\nuniform vec4 uDetay, uGenis;' : ''}
+${tip === 1 ? 'varying vec3 vObjNor;\nuniform mat3 normalMatrix;' : ''}${tip === 2 ? 'varying vec2 vSfUv;' : ''}
+${ALAN_PARS}`);
+
+      // --- yüzey detayı: tek dokudan renk çukuru + pürüzlülük + eğim ---
+      if (tip) {
+        frag = frag.replace('#include <map_fragment>', `#include <map_fragment>
+${tip === 1 ? `vec3 sfA = abs(vObjNor), sfU = vec3(1.0, 0.0, 0.0), sfV = vec3(0.0, 1.0, 0.0);
+if (sfA.x >= sfA.y && sfA.x >= sfA.z) sfU = vec3(0.0, 0.0, 1.0); else if (sfA.y >= sfA.z) sfV = vec3(0.0, 0.0, 1.0);
+vec3 sfPx = dFdx(vObjPos) * uDetay.x, sfPy = dFdy(vObjPos) * uDetay.x;
+vec2 sfP = vec2(dot(vObjPos, sfU), dot(vObjPos, sfV)) * uDetay.x, sfGx = vec2(dot(sfPx, sfU), dot(sfPx, sfV)), sfGy = vec2(dot(sfPy, sfU), dot(sfPy, sfV));` : `vec2 sfP = vSfUv * uGenis.zw, sfGx = dFdx(sfP), sfGy = dFdy(sfP);`}
+vec4 sfD = textureGrad(tDetay, sfP, sfGx, sfGy);
+float sfL = textureGrad(tDetay, sfP * 0.173 + 0.31, sfGx * 0.173, sfGy * 0.173).b - 0.5;
+diffuseColor.rgb *= mix(1.0, sfD.a, uDetay.w) * (1.0 + sfL * uGenis.x * 2.0);`)
+          .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+roughnessFactor = clamp(roughnessFactor + (sfD.b - 0.5) * uDetay.z + sfL * uGenis.y, 0.04, 1.0);`)
+          .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ vec2 sfE = (sfD.rg - 0.5) * uDetay.y;
+${tip === 1 ? `#ifndef USE_INSTANCING
+  normal = normalize(normalMatrix * (normalize(vObjNor) - sfU * sfE.x - sfV * sfE.y));
+  #ifdef DOUBLE_SIDED
+  normal *= faceDirection;
+  #endif
+#endif` : `vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition), q1p = cross(q1, normal), q0p = cross(normal, q0);
+  vec3 tU = q1p * sfGx.x + q0p * sfGy.x, tV = q1p * sfGx.y + q0p * sfGy.y; float dm = max(dot(tU, tU), dot(tV, tV)), sc = dm == 0.0 ? 0.0 : faceDirection * inversesqrt(dm);
+  normal = normalize(normal - tU * (sfE.x * sc) - tV * (sfE.y * sc));`}
+}`);
+      }
+      frag = frag.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n${ALAN_UYGULA}`);
+      if (!govde) { s.fragmentShader = frag; return; }
 
       // Canlı kara cisim (blackbody) kızıl-kor Inconel / türbin salyangozu termal ışıması
       if (k === 'inconel') {
@@ -661,7 +373,9 @@ if (uCut > 0.5 && !gl_FrontFacing) {
       );
       s.fragmentShader = frag;
     };
-  }
+  };
+  for (const [k, m] of Object.entries(H)) { m.name = 'h.' + k; yama(m, k, true); }
+  for (const [k, m] of Object.entries(M)) yama(m, k, false);
 
   M.h = H;
   const HARD = ['bolt', 'boltBlack', 'rubber'].map(k => M[k]);
