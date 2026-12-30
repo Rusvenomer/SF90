@@ -25,8 +25,8 @@ function odaYaniti(ctx, ad) {
   }
   return buf;
 }
-// Son güvence: -1,5 dB'ye yumuşak yaslanan tavan
-function tavanEgrisi(n = 2049) { const c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x); c[i] = Math.sign(x) * (a < 0.6 ? a : 0.6 + 0.24 * Math.tanh((a - 0.6) / 0.24)); } return c; }
+// Son güvence: ±0,62'ye kadar dokunmaz, üstünü -1,5 dB'ye yumuşakça yaslar (eğri ±2 aralığını kapsar, önündeki kazanç 0,5)
+function tavanEgrisi(n = 4097) { const c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = (i / (n - 1)) * 4 - 2, a = Math.abs(x); c[i] = Math.sign(x) * (a < 0.62 ? a : 0.62 + 0.22 * Math.tanh((a - 0.62) / 0.22)); } return c; }
 
 async function cekirdekKur(ctx, sec, aktar) {
   if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
@@ -49,7 +49,7 @@ registerProcessor('sf90-motor', class extends AudioWorkletProcessor {
 }
 
 export function createAudio() {
-  let ctx = null, n = null, on = false, kuruluyor = null, loading = false, hazir = false, yer = 'egzoz', oda = 'giallo', cek = null, bilgi = null, indirme = null;
+  let ctx = null, n = null, on = false, kuruluyor = null, loading = false, hazir = false, yer = 'egzoz', oda = 'giallo', cek = null, bilgi = null, indirme = null, dene = 0;
   const kis = (x, a, b) => Math.min(b, Math.max(a, x)), son = new WeakMap();
   const git = (p, v, tc = 0.05, eps = 0.0005) => { const o = son.get(p); if (o !== undefined && Math.abs(v - o) <= eps) return; son.set(p, v); p.setTargetAtTime(v, ctx.currentTime, tc); };
 
@@ -80,7 +80,7 @@ export function createAudio() {
       hp.type = 'highpass'; hp.frequency.value = 240; hp.Q.value = 0.6; conv.normalize = false; conv.buffer = odaYaniti(ctx, oda);
       comp.threshold.value = -9; comp.knee.value = 9; comp.ratio.value = 2.4; comp.attack.value = 0.005; comp.release.value = 0.14;
       tavan.curve = tavanEgrisi(); tavan.oversample = '2x';
-      cek.node.connect(kuru).connect(ana); cek.node.connect(hp).connect(conv).connect(islak).connect(ana); ana.connect(comp).connect(tavan).connect(ctx.destination);
+      cek.node.connect(kuru).connect(ana); cek.node.connect(hp).connect(conv).connect(islak).connect(ana); ana.connect(comp).connect(G(0.5)).connect(tavan).connect(ctx.destination);
       n = { ana, kuru, islak, conv }; hazir = true;
     } finally { loading = false; }
   }
@@ -104,6 +104,7 @@ export function createAudio() {
     resume() { if (on && ctx) ctx.resume().catch(() => {}); },
     update(st, dt, v) {
       if (!on || !hazir) return;
+      if (ctx.state !== 'running') { if ((dene += dt) > 1.5) { dene = 0; ctx.resume().catch(() => {}); } return; }      // telefon araması, Siri vb. sonrası iOS "interrupted" durumunda bırakır
       const uzak = v ? kis((v.distance - 4) / 26, 0, 1) : 0.4, i = YER[yer];
       if (v && v.studio && v.studio !== oda && ODA[v.studio]) { oda = v.studio; n.conv.buffer = odaYaniti(ctx, oda); }
       git(n.islak.gain, i === 2 ? 0.10 : (0.30 + 0.34 * uzak), 0.1, 0.004); git(n.kuru.gain, i === 2 ? 1 : 1 - 0.18 * uzak, 0.1, 0.004);

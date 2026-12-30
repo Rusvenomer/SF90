@@ -153,7 +153,7 @@ export class SF90Motor {
     // --- katman düzeyleri (blok boyunca doğrusal yürür)
     const A = this.k0, D = this.k1; for (const k in A) A[k] = D[k];
     const rn = Math.min(1.05, this.rpm / 8000), y = this.yuk, y7 = Math.pow(y, 0.7), on = 1 - this.arka, dB = x => Math.pow(10, x / 20), Y0 = this.yer[0], Y1 = this.yer[1], Y2 = this.yer[2];
-    const s0 = this.tablo(this.rpm, [300, 900, 2000, 4000, 6000, 8000], [-16, -12, -12.5, -12, -10, -8.5]), s1 = this.tablo(this.rpm, [300, 900, 2000, 3000, 4500, 6000, 8000], [-14, -8, -7, -5.5, -3.2, -1.4, 0]);
+    const s0 = this.tablo(this.rpm, [300, 900, 2000, 4000, 6000, 8000], [-16, -12, -12.5, -12, -10, -8.5]), s1 = this.tablo(this.rpm, [300, 900, 2000, 3000, 4500, 6000, 8000], [-12, -5.5, -4.6, -3.8, -2.4, -1, 0]);
     D.sev = 1.55 * dB(s0 + (s1 - s0) * y7 + 0.55 * this.nefes + 1.6 * this.stab + 12 * this.ilkGur) * (0.80 + 0.20 * this.arka) * (0.78 + 0.22 * this.yakin) * (Y0 + 0.62 * Y1 + 0.80 * Y2);
     // egzoz baypas valfi: düşük yükte kapalı (sakin kayıtlardaki gibi ~480 Hz üstü 15 dB kısık, boğuk), yükte açılır ve bütün bağırma çıkar
     let ac = Math.max(0, Math.min(1, (y + 0.3 * this.stab - 0.10) / 0.68)); ac = ac * ac * (3 - 2 * ac);
@@ -170,7 +170,7 @@ export class SF90Motor {
     const iN = 1 / n, Z = this.z, PI2 = 6.283185307179586, svf = f => 2 * Math.sin(Math.PI * Math.min(f, sr * 0.16) / sr);
     const eF = svf(330 + 260 * this.gaz + 160 * rn), eF2 = svf(980), tF = svf(2600 + 2600 * bn), tF2 = svf(4300 + 1100 * bn), vF = svf(1250 + 1500 * this.valf), mF = svf(3150), mF2 = svf(5400), pF = svf(1050), pF2 = svf(2900), pF3 = svf(170), kbF = svf(82), odF = svf(150);
     const f0 = this.turbo / 60 / sr, fmgu = (this.rpm * 0.4 + 40) / sr, enD = 1 - 900 / sr, enD2 = 1 - 2600 / sr, dc = 1 - 24 * PI2 / sr;
-    const Pn = 1 - Math.min(0.5, Math.max(-0.5, this.pan)), Pr = 1 + Math.min(0.5, Math.max(-0.5, this.pan)), kabin = Y2;
+    const Pn = 1 - Math.min(0.5, Math.max(-0.5, this.pan)), Pr = 1 + Math.min(0.5, Math.max(-0.5, this.pan)), kabin = Y2, cam = 1 - Math.exp(-PI2 * 1500 / sr);
     // patlama uyarımı
     const pL = this.pL, pR = this.pR; pL.fill(0); pR.fill(0); let pv = 0;
     for (let i = 0; i < 8; i++) if (this.pA[i] > 0) {
@@ -218,8 +218,8 @@ export class SF90Motor {
         Z[28] += pF * Z[29]; Z[29] += pF * (q1 - Z[28] - 0.9 * Z[29]); Z[30] += pF2 * Z[31]; Z[31] += pF2 * (q1 - Z[30] - 0.8 * Z[31]); Z[32] += pF3 * Z[33]; Z[33] += pF3 * (q1 * 1.6 - Z[32] - 0.7 * Z[33]);
         l += patG * (0.75 * Z[23] + 0.42 * Z[25] + 1.5 * Z[27] + 0.05 * q0); r += patG * (0.75 * Z[29] + 0.42 * Z[31] + 1.5 * Z[33] + 0.05 * q1);
       }
-      // kabin: gövde uğultusu
-      if (kabin > 0.002) { const mo2 = (l + r) * 0.5; Z[34] += kbF * Z[35]; Z[35] += kbF * (mo2 - Z[34] - 0.5 * Z[35]); Z[36] += odF * Z[37]; Z[37] += odF * (mo2 - Z[36] - 0.7 * Z[37]); const kk = kabin * (0.55 * Z[35] + 0.35 * Z[37]), wd = 1 - 0.55 * kabin; const mid = mo2, sd = (l - r) * 0.5 * wd; l = mid + sd + kk; r = mid - sd + kk; }
+      // kabin: gövde uğultusu + cam ve yalıtımın kestiği tizler
+      if (kabin > 0.002) { const mo2 = (l + r) * 0.5; Z[34] += kbF * Z[35]; Z[35] += kbF * (mo2 - Z[34] - 0.5 * Z[35]); Z[36] += odF * Z[37]; Z[37] += odF * (mo2 - Z[36] - 0.7 * Z[37]); const kk = kabin * (0.55 * Z[35] + 0.35 * Z[37]), wd = 1 - 0.55 * kabin; const mid = mo2, sd = (l - r) * 0.5 * wd; l = mid + sd + kk; r = mid - sd + kk; Z[38] += (l - Z[38]) * cam; Z[39] += (r - Z[39]) * cam; l += (Z[38] - l) * 0.8 * kabin; r += (Z[39] - r) * 0.8 * kabin; }
       l *= Pn; r *= Pr;
       const ol = l - Z[40] + dc * Z[41]; Z[40] = l; Z[41] = ol; const or = r - Z[42] + dc * Z[43]; Z[42] = r; Z[43] = or;
       L[o + i] = ol; R[o + i] = or;
