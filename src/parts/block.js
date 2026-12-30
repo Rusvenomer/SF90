@@ -1,7 +1,9 @@
 // Motor bloğu, alt yatak tavası, kuru karter, ön aksesuarlar, yağlama/soğutma, yağ tankı ve şanzıman.
+import { sehpa } from './sehpa.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
+export function build(ctx) {
+  const { THREE, S, K, G, M, CYL, reg, mesh } = ctx;
   const root = new THREE.Group(), H = M.h, PI = Math.PI;
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -363,5 +365,6 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
     part(t, root, { id: 'sanziman', ad: '8 ileri çift kavramalı şanzıman', layer: 'sanziman', bilgi: '8 ileri DCT, MGU-K’nın arkasına flanşlanır ve diferansiyeli aynı gövdede taşır. Geri hareket elektrik motorlarıyla sağlanır.', guven: 'tahmin', patla: [0, 0, 320] });
   }
 
+  sehpa(ctx, root);
   return { root, update() {} };
 }

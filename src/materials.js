@@ -155,6 +155,36 @@ function kabartmaDokusu(aniso) {
 // 6) Silindir gömleği honlaması (UV ile)
 function honDokusu(aniso) { const w = 256, H = crossHatchField(w, w, 8808), B = new Float32Array(w * w); for (let i = 0; i < H.length; i++) { B[i] = .5 + (.7 - H[i]) * .5; H[i] *= .035; } return paketle(H, B, null, w, w, 20 / w, aniso); }
 
+// 7) TIG kaynak pulları: hilal biçimli üst üste boğumlar (u = pul)
+function kaynakDokusu(aniso) { const w = 64, H = new Float32Array(w * w), A = new Float32Array(w * w), B = new Float32Array(w * w); for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const v = y / w * 2 - 1, f = (x / w + .28 * v * v) % 1, i = y * w + x; H[i] = Math.pow(1 - f, .7) * .55; A[i] = .62 + .38 * Math.min(1, (1 - f) * 2.2) * Math.min(1, f * 9 + .3); B[i] = .5; } return paketle(H, B, A, w, w, 2.2 / w, aniso); }
+// 8) Döküm kabartma yazı atlası (512x512, 0.21 mm/px): kum tanesi üstüne kabarık harf. Kalıp tarihi saati dahil.
+export const YAZI = { ad: [0, 0, 512, 104], hacim: [0, 104, 512, 66], parca: [0, 170, 512, 66], alasim: [0, 236, 330, 60], sira: [0, 296, 330, 56], saat: [336, 240, 168, 168], inc: [0, 352, 330, 56], no: [0, 408, 330, 56], ok: [336, 412, 168, 96], kisa: [0, 464, 330, 48] };
+function yaziDokusu(aniso) {
+  const w = 512, c = document.createElement('canvas'); c.width = c.height = w; const g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, w, w); g.fillStyle = g.strokeStyle = '#fff'; g.textBaseline = 'middle'; g.textAlign = 'center';
+  const yaz = (t, [x, y, bw, bh], px, ag = 700) => { g.font = `${ag} ${px}px "Arial Narrow", "Helvetica Neue", Arial, sans-serif`; g.fillText(t, x + bw / 2, y + bh / 2 + px * .04, bw - 24); };
+  yaz('F154 FA', YAZI.ad, 92, 800); yaz('90° V8   3990 cm³', YAZI.hacim, 50); yaz('670 031 456 / B', YAZI.parca, 50); yaz('G-AlSi7Mg T6', YAZI.alasim, 42); yaz('1-5-3-7-4-8-2-6', YAZI.sira, 40); yaz('INCONEL 625', YAZI.inc, 42); yaz('N° 0154 - 07', YAZI.no, 42); yaz('SX    DX', YAZI.kisa, 38);
+  { const [x, y, b] = YAZI.saat, cx = x + b / 2, cy = y + b / 2; g.lineWidth = 7; g.beginPath(); g.arc(cx, cy, 72, 0, 7); g.stroke(); g.lineWidth = 4; g.beginPath(); g.arc(cx, cy, 30, 0, 7); g.stroke(); g.font = '700 22px Arial, sans-serif'; for (let i = 1; i <= 12; i++) { const a = i / 12 * Math.PI * 2 - Math.PI / 2; g.fillText(i, cx + Math.cos(a) * 51, cy + Math.sin(a) * 51); } g.beginPath(); g.moveTo(cx - 5, cy + 18); g.lineTo(cx + 5, cy + 18); g.lineTo(cx + 5, cy - 8); g.lineTo(cx + 13, cy - 8); g.lineTo(cx, cy - 24); g.lineTo(cx - 13, cy - 8); g.lineTo(cx - 5, cy - 8); g.fill(); }
+  { const [x, y, bw, bh] = YAZI.ok, cy = y + bh / 2; g.beginPath(); g.moveTo(x + 14, cy - 12); g.lineTo(x + bw - 56, cy - 12); g.lineTo(x + bw - 56, cy - 34); g.lineTo(x + bw - 10, cy); g.lineTo(x + bw - 56, cy + 34); g.lineTo(x + bw - 56, cy + 12); g.lineTo(x + 14, cy + 12); g.fill(); }
+  const d = g.getImageData(0, 0, w, w).data, H = new Float32Array(w * w), T = new Float32Array(w * w), O = new Float32Array(w * w), A = new Float32Array(w * w), n = karis(w, w, [[90, .4], [190, .6]], 421);
+  for (let i = 0; i < H.length; i++) H[i] = d[i * 4] / 255; bulanik(H, w, w, 1, T, O); bulanik(O, w, w, 1, T, H); bulanik(H, w, w, 4, T, O);
+  for (let i = 0; i < H.length; i++) { A[i] = Math.max(.35, Math.min(1, 1 - Math.max(0, O[i] - H[i]) * 1.1)); H[i] = H[i] * .62 + n[i] * .30; } return paketle(H, null, A, w, w, .21, aniso);
+}
+// 9) Etiket atlası (1024x512): plaka, barkod, yüksek voltaj uyarısı, sıkma torku notu
+export const ETIKET = { W: 1024, H: 512, plaka: [0, 0, 640, 104], barkod: [0, 112, 300, 150], hv: [310, 112, 200, 150], kare: [520, 112, 150, 150], yakit: [680, 0, 340, 104], sicak: [680, 112, 340, 150], seri: [0, 270, 460, 90], boya: [470, 270, 60, 60], boyaY: [540, 270, 60, 60], konektor: [610, 270, 200, 60], siyah: [820, 270, 60, 60] };
+function etiketDokusu(aniso) {
+  const E = ETIKET, c = document.createElement('canvas'); c.width = E.W; c.height = E.H; const g = c.getContext('2d'), r = makeRng(2019); g.fillStyle = '#15171a'; g.fillRect(0, 0, E.W, E.H); g.textBaseline = 'middle';
+  const kut = ([x, y, w, h], f, s, lw = 4) => { g.fillStyle = f; g.fillRect(x, y, w, h); if (s) { g.strokeStyle = s; g.lineWidth = lw; g.strokeRect(x + 7, y + 7, w - 14, h - 14); } }, yaz = (t, x, y, px, f, ag = 700, al = 'left', mw) => { g.font = `${ag} ${px}px "Helvetica Neue", Arial, sans-serif`; g.fillStyle = f; g.textAlign = al; g.fillText(t, x, y, mw); };
+  kut(E.plaka, '#121315', '#c9ccd1', 3); yaz('SF90 STRADALE', 30, 40, 40, '#eef0f2', 700, 'left', 400); yaz('F154 FA', 612, 40, 40, '#f5c400', 700, 'right'); yaz('90° V8  ·  3990 cm³  ·  780 cv  ·  800 Nm', 30, 78, 22, '#b9bdc3', 500, 'left', 580);
+  { const [x, y, w, h] = E.barkod; kut(E.barkod, '#f2f1ec'); let q = x + 16; while (q < x + w - 18) { const a = 2 + (r() * 3 | 0) * 2, b = 2 + (r() * 3 | 0) * 2; g.fillStyle = '#111'; g.fillRect(q, y + 14, a, 74); q += a + b; } yaz('F154FA  0007  2019', x + 16, y + 106, 20, '#111', 600); yaz('MARANELLO  ·  MODENA', x + 16, y + 132, 15, '#333', 500); }
+  { const [x, y, w, h] = E.hv; kut(E.hv, '#f6b800', '#111', 5); const cx = x + 62, cy = y + 74; g.fillStyle = '#111'; g.beginPath(); g.moveTo(cx, cy - 48); g.lineTo(cx + 50, cy + 40); g.lineTo(cx - 50, cy + 40); g.fill(); g.fillStyle = '#f6b800'; g.beginPath(); g.moveTo(cx + 7, cy - 24); g.lineTo(cx - 14, cy + 9); g.lineTo(cx - 1, cy + 9); g.lineTo(cx - 8, cy + 33); g.lineTo(cx + 15, cy - 2); g.lineTo(cx + 2, cy - 2); g.fill(); yaz('HIGH', x + 118, y + 50, 25, '#111', 800); yaz('VOLTAGE', x + 118, y + 76, 17, '#111', 800); yaz('400 V DC', x + 118, y + 104, 16, '#111', 700); }
+  { const [x, y, w] = E.kare; kut(E.kare, '#f2f1ec'); g.fillStyle = '#111'; const n = 18, k = (w - 24) / n; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i === 0 || j === n - 1 || (j === 0 ? i % 2 : i === n - 1 ? j % 2 : r() > .5)) g.fillRect(x + 12 + i * k, y + 12 + j * k, k + .5, k + .5); }
+  kut(E.yakit, '#f2f1ec', '#c4121a', 5); yaz('350 bar', E.yakit[0] + 26, 40, 40, '#c4121a', 800); yaz('GDI  ·  DO NOT LOOSEN', E.yakit[0] + 26, 78, 21, '#222', 700, 'left', 290);
+  kut(E.sicak, '#c4121a', '#fff', 4); yaz('HOT  /  CALDO', E.sicak[0] + 26, 160, 40, '#fff', 800, 'left', 290); yaz('T > 900 °C', E.sicak[0] + 26, 216, 32, '#fff', 600);
+  kut(E.seri, '#c9cbce', '#4a4d52', 3); yaz('TWIN SCROLL', 24, 298, 28, '#1a1c1f', 800); yaz('P/N 670003942   S/N 07-1154', 24, 334, 20, '#1a1c1f', 600, 'left', 420);
+  kut(E.boya, '#f2d21c'); kut(E.boyaY, '#2fae57'); kut(E.siyah, '#0c0d0e'); kut(E.konektor, '#23262a'); yaz('C-107  12V', E.konektor[0] + 14, 300, 26, '#d9dce0', 600);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t;
+}
+
 // Isı görmüş Inconel: port ağzında saman-mor-mavi oksit, boru boyunca şampanya-bronz, kaynak çevresinde ince halkalar (u = akış boyunca)
 export const KAYNAK_U = [0.17, 0.36, 0.60, 0.83];
 function inconelTonu(aniso) {
@@ -170,7 +200,7 @@ function inconelTonu(aniso) {
 
 export function createMaterials(maxAniso = 8) {
   const an = Math.max(1, Math.min(8, maxAniso || 8));
-  const D = { kum: kumDokusu(an), kirisik: kirisikDokusu(an), firca: fircaDokusu(an), karbon: karbonDokusu(an), kabartma: kabartmaDokusu(an), hon: honDokusu(an) };
+  const D = { kum: kumDokusu(an), kirisik: kirisikDokusu(an), firca: fircaDokusu(an), karbon: karbonDokusu(an), kabartma: kabartmaDokusu(an), hon: honDokusu(an), kaynak: kaynakDokusu(an), yazi: yaziDokusu(an) };
   const inconelMap = inconelTonu(an);
   // Detay tarifi: [doku, karo mm (kutu) | 'uv' tekrar, normal gücü, pürüz genliği, çukur gücü, geniş ton lekesi, geniş pürüz lekesi]
   const KUM = [D.kum, 46, .34, .08, .62, .10, .08], KUM_INCE = [D.kum, 30, .24, .07, .5, .07, .08], FIRCA = [D.firca, 50, .85, .16, 0, .05, .10], POLI = [D.kum, 21, .34, .10, .25, .05, .10], KIR = [D.kirisik, 24, .95, .36, 1, .10, .08];
@@ -236,13 +266,20 @@ export function createMaterials(maxAniso = 8) {
     plastic: P('#1e2023', 0.0, 0.52, POLI),
   };
 
+  Object.assign(H, {
+    kaynak: P('#a8937a', 1, 0.34, [D.kaynak, 'uv', 1, .05, 1, 0, 0]),          // TIG dikişi
+    toz: P('#1b1d21', 0.0, 0.40, [D.kum, 16, .22, .08, .2, .05, .08]),         // elektrostatik toz boya (sehpa)
+    yazi: P('#b4b7ba', 1, 0.53, [D.yazi, 'uv', .95, 0, .8, 0, 0], { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
+    etiket: P('#ffffff', 0.0, 0.42, null, { map: etiketDokusu(an), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
+  });
+
   // Canlı termal kızarma & kesit düzlemi uniform'ları
   const uHeat = { value: 0 };
   const uHeatPulse = { value: 0 };
   const uClipPlane = { value: new THREE.Vector4(CLIP.normal.x, CLIP.normal.y, CLIP.normal.z, CLIP.constant) };
 
   // Vokselde kullanılan ortalama renk (dokulu malzemede renk çarpanı beyazdır)
-  H.inconel.userData.ort = new THREE.Color('#ab9672'); H.carbon.userData.ort = new THREE.Color('#101113'); H.carbonMatt.userData.ort = new THREE.Color('#111214');
+  H.inconel.userData.ort = new THREE.Color('#ab9672'); H.etiket.userData.ort = new THREE.Color('#888888'); H.carbon.userData.ort = new THREE.Color('#101113'); H.carbonMatt.userData.ort = new THREE.Color('#111214');
 
   const yama = (m, k, govde) => {
     const hasHeat = govde && (k === 'inconel' || k === 'iron'), dt = m.userData.detay, tip = !dt ? 0 : dt[1] === 'uv' ? 2 : 1;
