@@ -26,8 +26,8 @@ export class SF90Motor {
     this.faz = 0; this.sil = 0;
     this.silK = new Float32Array(8);                                              // silindirlerin yavaş gezen farkı
     this.gez1 = 0; this.gez2 = 0; this.gezH = 0; this.nefes = 0; this.nefesH = 0; this.gezSay = 0;
-    this.stab = 0; this.kesT = 0; this.kes = 0; this.limDev = 0; this.asiri = 0; this.patSus = 0; this.sonGaz = 0; this.sonYuk = 0; this.toparla = 1;
-    this.valf = 0; this.valfFaz = 0; this.valfHiz = 22;
+    this.stab = 0; this.kesT = 0; this.kes = 0; this.limDev = 0; this.asiri = 0; this.patSus = 0; this.sonGaz = 0; this.sonYuk = 0; this.toparla = 1; this.ilkGur = 0;
+    this.kume = 0; this.valf = 0; this.valfFaz = 0; this.valfHiz = 22;
 
     // tane havuzu
     const N = this.N = 64;
@@ -56,7 +56,7 @@ export class SF90Motor {
     this.sonMsg = this.t; h.rpm = rpm; this.rpmEgim = (rpm - this.rpmHam) / (this.aralik * 1.1);
     h.load = k(+m.load || 0, 0, 1); h.throttle = k(+m.throttle || 0, 0, 1); h.boost = k(+m.boost || 0, 0, 2); h.turboRpm = k(+m.turboRpm || 0, 0, 2e5);
     const once = h.running; h.running = m.running ? 1 : 0; h.limiter = m.limiter ? 1 : 0; h.mars = m.mars ? 1 : 0;
-    if (h.running && !once && !this.ilk) this.toparla = 0;                        // ilk yanmalar düzensiz
+    if (h.running && !once && !this.ilk) { this.toparla = 0; this.ilkGur = 1; }                        // ilk yanmalar düzensiz
     if (m.arka !== undefined) h.arka = k(m.arka, 0, 1); if (m.yakin !== undefined) h.yakin = k(m.yakin, 0, 1); if (m.kesit !== undefined) h.kesit = k(m.kesit, 0, 1); if (m.pan !== undefined) h.pan = k(m.pan, -0.5, 0.5); if (m.yer !== undefined) h.yer = m.yer | 0;
     const dg = h.throttle - this.sonGaz; this.sonGaz = h.throttle;
     if (h.running && dg > 0.03) this.stab = Math.min(1, this.stab + dg * 1.1);
@@ -78,14 +78,15 @@ export class SF90Motor {
       const cov = 0.018 + 0.075 * kaba + 0.06 * (1 - yuk) * (1 - kaba);
       g = 1 + cov * this.nrm() + (0.03 + 0.10 * kaba) * this.silK[j];
       if (kaba > 0.3 && this.rnd() < 0.012 * kaba) g *= 0.45;                       // rölantide ara sıra zayıf yanma
-      if (this.toparla < 1) { g *= 0.55 + 0.45 * this.toparla + 0.55 * (1 - this.toparla) * this.rnd(); this.toparla = Math.min(1, this.toparla + 0.035); }
+      if (this.toparla < 1) { g *= 0.55 + 0.45 * this.toparla + 0.55 * (1 - this.toparla) * this.rnd(); this.toparla = Math.min(1, this.toparla + 0.07); }
     } else { yan = 0; g = (0.10 + 0.05 * this.rnd()) * Math.min(1, rpm / 500 + 0.15); }     // yanmasız pompalama
     // --- gaz kesişte ve kesicide egzozda yanan yakıt
-    if (this.h.running && this.patSus <= 0) {
-      if (this.asiri > 0.02 && this.gaz < 0.12 && rpm > 1900) {
-        if (this.rnd() < 0.055 * this.asiri * Math.min(1, 4200 / rpm)) { const u = this.rnd(); this.patla(this.banka[j], (0.16 + 0.75 * u * u * u) * (0.45 + 0.55 * this.asiri), 0.006 + 0.022 * this.rnd() * (0.4 + u), s); this.patSus = this.rnd() < 0.45 ? 0.012 + 0.03 * this.rnd() : 0.06 + 0.22 * this.rnd(); }
-      }
-    }
+    if (this.h.running && this.asiri > 0.02 && this.gaz < 0.12 && rpm > 1700) {
+      // yakıt cepleri küme küme yanar: kümede seri küçük çatırtılar, ara sıra bir tok patlama
+      const dF = T / sr;
+      if (this.kume <= 0) { if (this.patSus <= 0 && this.rnd() < 3.6 * dF * (0.35 + this.asiri)) { this.kume = 0.05 + 0.26 * this.rnd(); if (this.rnd() < 0.34 * this.asiri) this.patla(this.banka[j], (0.34 + 0.36 * this.rnd()) * (0.4 + 0.6 * this.asiri), 0.011 + 0.014 * this.rnd(), s); } }
+      else { this.kume -= dF; if (this.rnd() < 34 * dF) { const u = this.rnd(); this.patla(this.banka[j], (0.05 + 0.26 * u * u) * (0.45 + 0.55 * this.asiri), 0.0025 + 0.006 * this.rnd(), s); } if (this.kume <= 0) this.patSus = 0.03 + 0.20 * this.rnd() * this.rnd(); }
+    } else this.kume = 0;
     if (g < 0.004 || !B.length) return;
     // --- bölge: komşu iki bölgeden biri, uzaklığa göre olasılıkla (ton doğrusal, gürültü güçte karışır)
     const lr = Math.log(rpm); let a = 0; while (a < B.length - 2 && lr > B[a + 1].lr) a++;
@@ -101,7 +102,7 @@ export class SF90Motor {
     this.vBek[v] = ib; this.vPoz[v] = i0; this.vKal[v] = Math.floor(2 * yarim) - 1; this.vDW[v] = 1024 / yarim; this.vW[v] = 0;
     const C = this.vC, q = v * 4, f2 = f * f, f3 = f2 * f;                          // sabit kesirli kübik okuma katsayıları
     C[q] = -0.5 * f3 + f2 - 0.5 * f; C[q + 1] = 1.5 * f3 - 2.5 * f2 + 1; C[q + 2] = -1.5 * f3 + 2 * f2 + 0.5 * f; C[q + 3] = 0.5 * (f3 - f2);
-    const gn = g * Math.pow(T > 3 * yarim ? 3 : T / yarim, 0.85), en = 0.30 + 0.12 * this.yakin, sol = this.banka[j] ? -1 : 1;
+    const gn = g * Math.pow(T > 3 * yarim ? 3 : T / yarim, 0.85), en = 0.09 + 0.09 * this.yakin, sol = this.banka[j] ? -1 : 1;
     this.vL[v] = gn * (1 + sol * en); this.vR[v] = gn * (1 - sol * en);
     this.enjE = Math.max(this.enjE, (0.55 + 0.45 * this.rnd()) * (yan ? 1 : 0.35)); this.enjY = sol;
   }
@@ -117,7 +118,7 @@ export class SF90Motor {
     this.yuk += (h.load - this.yuk) * us(0.022); this.gaz += (h.throttle - this.gaz) * us(0.018); this.boost += (h.boost - this.boost) * us(0.05); this.turbo += (h.turboRpm - this.turbo) * us(0.06);
     this.canli += (h.running - this.canli) * us(0.03); this.arka += (h.arka - this.arka) * us(0.12); this.yakin += (h.yakin - this.yakin) * us(0.12); this.kesit += (h.kesit - this.kesit) * us(0.12); this.pan += (h.pan - this.pan) * us(0.12);
     for (let i = 0; i < 3; i++) this.yer[i] += ((h.yer === i ? 1 : 0) - this.yer[i]) * us(0.12);
-    this.stab *= 1 - dt * 5.5; this.asiri *= 1 - dt * (this.gaz > 0.12 ? 9 : 0.75); if (this.patSus > 0) this.patSus -= dt; this.valf *= 1 - dt * 5.2;
+    this.stab *= 1 - dt * 5.5; this.ilkGur *= 1 - dt * 3.2; this.asiri *= 1 - dt * (this.gaz > 0.12 ? 9 : 0.75); if (this.patSus > 0) this.patSus -= dt; this.valf *= 1 - dt * 5.2;
     // devrin canlılığı: iki hızda gezinti (rölantide ±%1, üst devirde ±%0,12)
     if (--this.gezSay <= 0) { this.gezSay = 1 + ((0.03 + 0.09 * this.rnd()) / dt | 0); this.gezH = this.nrm(); this.nefesH = this.nrm(); }
     this.gez1 += (this.gezH - this.gez1) * us(0.05); this.gez2 += (this.gezH - this.gez2) * us(0.45); this.nefes += (this.nefesH - this.nefes) * us(0.22);
@@ -153,18 +154,21 @@ export class SF90Motor {
     const A = this.k0, D = this.k1; for (const k in A) A[k] = D[k];
     const rn = Math.min(1.05, this.rpm / 8000), y = this.yuk, y7 = Math.pow(y, 0.7), on = 1 - this.arka, dB = x => Math.pow(10, x / 20), Y0 = this.yer[0], Y1 = this.yer[1], Y2 = this.yer[2];
     const s0 = this.tablo(this.rpm, [300, 900, 2000, 4000, 6000, 8000], [-16, -12, -12.5, -12, -10, -8.5]), s1 = this.tablo(this.rpm, [300, 900, 2000, 3000, 4500, 6000, 8000], [-14, -8, -7, -5.5, -3.2, -1.4, 0]);
-    D.sev = 1.55 * dB(s0 + (s1 - s0) * y7 + 0.55 * this.nefes + 1.6 * this.stab) * (0.80 + 0.20 * this.arka) * (0.78 + 0.22 * this.yakin) * (Y0 + 0.62 * Y1 + 0.80 * Y2);
-    const lpHz = Math.min(sr * 0.40, (620 + 900 * rn + 15000 * Math.pow(Math.min(1, y + 0.25 * this.stab), 1.25)) * (0.75 + 0.35 * this.arka) * (Y0 + 0.55 * Y1 + 0.10 * Y2 * (1 - 0.5 * y)));
-    D.lp = Math.tan(Math.PI * lpHz / sr); D.dir = 0.11 * (Y0 + 0.7 * Y1 + 0.1 * Y2); D.sur = 0.9 + 1.1 * y * (0.4 + 0.6 * rn);
+    D.sev = 1.55 * dB(s0 + (s1 - s0) * y7 + 0.55 * this.nefes + 1.6 * this.stab + 12 * this.ilkGur) * (0.80 + 0.20 * this.arka) * (0.78 + 0.22 * this.yakin) * (Y0 + 0.62 * Y1 + 0.80 * Y2);
+    // egzoz baypas valfi: düşük yükte kapalı (sakin kayıtlardaki gibi ~480 Hz üstü 15 dB kısık, boğuk), yükte açılır ve bütün bağırma çıkar
+    let ac = Math.max(0, Math.min(1, (y + 0.3 * this.stab - 0.10) / 0.68)); ac = ac * ac * (3 - 2 * ac);
+    const kapali = this.tablo(this.rpm, [900, 1500, 2600, 4000, 8000], [0.62, 0.42, 0.24, 0.17, 0.20]) * (0.9 + 0.2 * this.arka);
+    D.lp = Math.tan(Math.PI * Math.min(sr * 0.2, Math.max(430, this.rpm / 15 * 1.3) * (Y0 + 0.9 * Y1 + 0.42 * Y2)) / sr);
+    D.dir = (kapali + (1 - kapali) * ac) * (Y0 * (0.86 + 0.2 * this.arka) + 0.55 * Y1 + 0.13 * Y2); D.sur = 0.9 + 1.1 * y * (0.4 + 0.6 * rn);
     const mo = this.canli * Math.min(1, this.rpm / 700), yk = (0.35 + 0.65 * this.yakin) * (0.6 + 0.4 * on + 0.35 * this.kesit);
-    D.emme = mo * (0.020 * Math.pow(this.gaz, 0.8) * Math.pow(rn, 1.1) * 3.2 + 0.075 * this.stab * (0.35 + rn)) * (0.55 + 0.45 * on) * (Y0 + 2.6 * Y1 + 1.5 * Y2);
-    const bn = Math.min(1.1, this.boost / 1.35); D.tur = mo * 0.013 * bn * bn * (0.45 + 0.55 * yk) * (Y0 + 2.4 * Y1 + 0.5 * Y2);
-    D.dud = 0.0036 * Math.min(1, this.turbo / 90000) * (0.25 + 0.75 * bn) * yk * (Y0 + 3.0 * Y1 + 0.6 * Y2);
-    D.valf = 0.17 * this.valf * (0.5 + 0.5 * yk) * (Y0 + 1.8 * Y1 + 0.7 * Y2);
-    D.mek = mo * 0.030 * yk * Math.max(0.12, 1 - rn * 1.5) * (Y0 + 3.0 * Y1 + 0.35 * Y2);
-    D.mgu = 0.012 * (h.mars ? 1 : 0) * yk;
+    D.emme = mo * (0.125 * Math.pow(this.gaz, 0.8) * Math.pow(rn, 1.1) + 0.15 * this.stab * (0.35 + rn)) * (0.55 + 0.45 * on) * (Y0 + 2.6 * Y1 + 1.5 * Y2);
+    const bn = Math.min(1.1, this.boost / 1.35); D.tur = mo * 0.020 * bn * bn * (0.45 + 0.55 * yk) * (0.6 * Y0 + 2.4 * Y1 + 0.4 * Y2);
+    D.dud = 0.0050 * Math.max(0, Math.min(1, (this.turbo - 16000) / 90000)) * (0.25 + 0.75 * bn) * yk * (Y0 + 3.0 * Y1 + 0.6 * Y2);
+    D.valf = 0.42 * this.valf * (0.5 + 0.5 * yk) * (Y0 + 1.8 * Y1 + 0.7 * Y2);
+    D.mek = mo * 0.042 * yk * Math.max(0.05, 1 - rn * 2.4) * (Y0 + 3.0 * Y1 + 0.35 * Y2);
+    D.mgu = 0.006 * (h.mars ? 1 : 0) * yk;
     const iN = 1 / n, Z = this.z, PI2 = 6.283185307179586, svf = f => 2 * Math.sin(Math.PI * Math.min(f, sr * 0.16) / sr);
-    const eF = svf(330 + 260 * this.gaz + 160 * rn), eF2 = svf(980), tF = svf(2600 + 2600 * bn), tF2 = svf(5600 + 1200 * bn), vF = svf(1250 + 1500 * this.valf), mF = svf(3150), mF2 = svf(5400), pF = svf(1050), pF2 = svf(2900), pF3 = svf(170), kbF = svf(82), odF = svf(150);
+    const eF = svf(330 + 260 * this.gaz + 160 * rn), eF2 = svf(980), tF = svf(2600 + 2600 * bn), tF2 = svf(4300 + 1100 * bn), vF = svf(1250 + 1500 * this.valf), mF = svf(3150), mF2 = svf(5400), pF = svf(1050), pF2 = svf(2900), pF3 = svf(170), kbF = svf(82), odF = svf(150);
     const f0 = this.turbo / 60 / sr, fmgu = (this.rpm * 0.4 + 40) / sr, enD = 1 - 900 / sr, enD2 = 1 - 2600 / sr, dc = 1 - 24 * PI2 / sr;
     const Pn = 1 - Math.min(0.5, Math.max(-0.5, this.pan)), Pr = 1 + Math.min(0.5, Math.max(-0.5, this.pan)), kabin = Y2;
     // patlama uyarımı
@@ -179,8 +183,8 @@ export class SF90Motor {
     let ph = firF - this.rpm / 15 / sr * n;
     for (let i = 0; i < n; i++) {
       const u = (i + 1) * iN, m = 1 - u; ph += this.rpm / 15 / sr;
-      const sev = A.sev * m + D.sev * u, g = A.lp * m + D.lp * u, dir = D.dir, sur = A.sur * m + D.sur * u;
-      // egzoz: yüke göre açılan 2 kutuplu alçak geçiren (kapalı gazda boğuk) + doygunluk (yükte sertleşen dalga)
+      const sev = A.sev * m + D.sev * u, g = A.lp * m + D.lp * u, dir = A.dir * m + D.dir * u, sur = A.sur * m + D.sur * u;
+      // egzoz: valften geçen (alçak geçiren) + valf açıldıkça eklenen üst kısım, sonra doygunluk (yükte sertleşen dalga)
       const a1 = 1 / (1 + g * (g + 1.55)), a2 = g * a1;
       let v0 = xL[i], v3 = v0 - Z[1], v1 = a1 * Z[0] + a2 * v3, v2 = Z[1] + a2 * Z[0] + g * a2 * v3; Z[0] = 2 * v1 - Z[0]; Z[1] = 2 * v2 - Z[1]; let l = v2 + dir * (v0 - v2);
       v0 = xR[i]; v3 = v0 - Z[3]; v1 = a1 * Z[2] + a2 * v3; v2 = Z[3] + a2 * Z[2] + g * a2 * v3; Z[2] = 2 * v1 - Z[2]; Z[3] = 2 * v2 - Z[3]; let r = v2 + dir * (v0 - v2);

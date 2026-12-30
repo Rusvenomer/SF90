@@ -77,7 +77,7 @@ export function createAudio() {
       cek = await cekirdekKur(ctx, { veri, bolgeler: json.bolgeler, banka: [...CYL].sort((a, b) => a.fire - b.fire).map(c => c.bank), redline: S.REDLINE, idle: S.IDLE });
       const G = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
       const ana = G(0), kuru = G(1), islak = G(0.5), hp = ctx.createBiquadFilter(), conv = ctx.createConvolver(), comp = ctx.createDynamicsCompressor(), tavan = ctx.createWaveShaper();
-      hp.type = 'highpass'; hp.frequency.value = 140; hp.Q.value = 0.6; conv.normalize = false; conv.buffer = odaYaniti(ctx, oda);
+      hp.type = 'highpass'; hp.frequency.value = 240; hp.Q.value = 0.6; conv.normalize = false; conv.buffer = odaYaniti(ctx, oda);
       comp.threshold.value = -15; comp.knee.value = 12; comp.ratio.value = 2.6; comp.attack.value = 0.006; comp.release.value = 0.16;
       tavan.curve = tavanEgrisi(); tavan.oversample = '2x';
       cek.node.connect(kuru).connect(ana); cek.node.connect(hp).connect(conv).connect(islak).connect(ana); ana.connect(comp).connect(tavan).connect(ctx.destination);
