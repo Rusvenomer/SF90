@@ -1,5 +1,6 @@
 // MGU-K: YASA tipi eksenel akılı motor-jeneratör, motor ile DCT arasında.
 // Eksen boyunca: adaptör 300..330, ön kapak 330..342, rotor 347..357, stator 359..381, rotor 383..393, arka kapak 398..410.
+import { ETIKET } from '../materials.js';
 export function build({ THREE, S, K, G, M, reg, mesh }) {
   const root = new THREE.Group();
   const PI = Math.PI, TAU = PI * 2, D = PI / 180;
@@ -90,7 +91,10 @@ export function build({ THREE, S, K, G, M, reg, mesh }) {
     for (const z of [520, 527]) glands.push(G.ring([x, y, z], [x, y, z + 3], 11.8, 10.5, 24));
   });
   const clamp = [G.rbox(16, 66, 10, 3).translate(-262, -92, 470)];
-  add([mesh(G.boxUV(G.merge(box)), M.h.aluDark), mesh(G.merge([...tb, ...glands]), M.h.aluMach), mesh(G.merge([...orange, ...conn]), M.orange), mesh(G.merge(cab), M.orange), mesh(G.merge(clamp), M.plastic)],
+  const etiket = (k, en, p, n, up) => { const b = ETIKET[k]; return G.yasla(G.yama(en, en * b[3] / b[2], b, ETIKET.W, ETIKET.H), p, n, up); };
+  const uy = [etiket('hv', 34, rot(162, 0, 395.35), [0, 0, 1], [Math.cos(AT + PI / 2), Math.sin(AT + PI / 2), 0].map(v => -v))];
+  { const a = 62 * D, n = [Math.cos(a), Math.sin(a), 0]; uy.push(etiket('hv', 26, [n[0] * 149.9, n[1] * 149.9, 0].map((v, i) => i === 2 ? 370 : v), n, [0, 0, 1])); }
+  add([mesh(G.boxUV(G.merge(box)), M.h.aluDark), mesh(G.merge([...tb, ...glands]), M.h.aluMach), mesh(G.merge([...orange, ...conn]), M.orange), mesh(G.merge(cab), M.orange), mesh(G.merge(clamp), M.plastic), mesh(G.merge(uy), M.h.etiket)],
     { id: 'ygkablo', ad: 'Yüksek gerilim kabloları', guven: 'foto', patla: [-180, 0, 560], bilgi: 'Turuncu zırhlı üç faz kablosu MGU-K\'yı invertere bağlar; turuncu renk yüksek gerilim uyarısıdır.' });
 
   return { root, update(st) { const a = K.crankRot(st.theta); for (let i = 0; i < spins.length; i++) spins[i].rotation.z = a; } };

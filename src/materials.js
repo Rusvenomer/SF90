@@ -157,6 +157,16 @@ function honDokusu(aniso) { const w = 256, H = crossHatchField(w, w, 8808), B = 
 
 // 7) TIG kaynak pulları: hilal biçimli üst üste boğumlar (u = pul)
 function kaynakDokusu(aniso) { const w = 64, H = new Float32Array(w * w), A = new Float32Array(w * w), B = new Float32Array(w * w); for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const v = y / w * 2 - 1, f = (x / w + .28 * v * v) % 1, i = y * w + x; H[i] = Math.pow(1 - f, .7) * .55; A[i] = .62 + .38 * Math.min(1, (1 - f) * 2.2) * Math.min(1, f * 9 + .3); B[i] = .5; } return paketle(H, B, A, w, w, 2.2 / w, aniso); }
+// Kıvrımlı kablo kılıfı (u = halka başına)
+function olukDokusu(aniso) { const w = 32, H = new Float32Array(w * w), A = new Float32Array(w * w); for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const q = .5 - .5 * Math.cos((x + .5) / w * Math.PI * 2), i = y * w + x; H[i] = Math.pow(q, .6) * .75; A[i] = .35 + .65 * Math.min(1, q * 1.6); } return paketle(H, null, A, w, w, 3 / w, aniso); }
+// Intercooler peteği: yassı boru sıraları arasında zikzak kanatçık. Karo 52 mm, 4 sıra, 16 dalga.
+function petekDokusu(aniso) {
+  const w = 512, px = 52 / w, H = new Float32Array(w * w), A = new Float32Array(w * w), B = new Float32Array(w * w), sira = w / 4, dal = w / 16;
+  for (let y = 0; y < w; y++) { const sy = y % sira, tup = sira * .20, f = (sy - tup) / (sira - tup); for (let x = 0; x < w; x++) { const i = y * w + x; B[i] = .5;
+    if (sy < tup) { const q = Math.sin((sy + .5) / tup * Math.PI); H[i] = .6 + q * .5; A[i] = .72 + .28 * q; }
+    else { const zz = Math.abs(((x / dal + 8) % 1) * 2 - 1), e = Math.abs(zz - f) * dal * .5, e2 = Math.min(e, 99), cen = Math.min(1, Math.max(0, 1.5 - e2 / 1.9)), kivrim = Math.exp(-(e2 * e2) / 60) * .5, lo = ((sy / 5 | 0) & 1) * .12; H[i] = cen * .5; A[i] = Math.max(.12 + kivrim * .42 + lo * kivrim, cen); B[i] = .5 + cen * .2; } } }
+  return paketle(H, B, A, w, w, px, aniso);
+}
 // 8) Döküm kabartma yazı atlası (512x512, 0.21 mm/px): kum tanesi üstüne kabarık harf. Kalıp tarihi saati dahil.
 export const YAZI = { ad: [0, 0, 512, 104], hacim: [0, 104, 512, 66], parca: [0, 170, 512, 66], alasim: [0, 236, 330, 60], sira: [0, 296, 330, 56], saat: [336, 240, 168, 168], inc: [0, 352, 330, 56], no: [0, 408, 330, 56], ok: [336, 412, 168, 96], kisa: [0, 464, 330, 48] };
 function yaziDokusu(aniso) {
@@ -191,7 +201,7 @@ function inconelTonu(aniso) {
   const w = 1024, h = 64, d = new Uint8Array(w * h * 4), r = makeRng(15488), n1 = karis(w, h, [[8, .5], [16, .3], [64, .2]], 66), n2 = karis(w, h, [[4, .6], [32, .4]], 67);
   // oksit kalınlığı -> renk (sRGB): çıplak nikel, saman, altın, bakır-mor, menekşe, kobalt, açık çelik mavisi
   const R = [[178, 175, 170], [184, 174, 154], [188, 162, 122], [158, 116, 98], [114, 90, 116], [88, 100, 136], [124, 138, 156]];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, u = x / w; let q = 2.3 * Math.exp(-u * 9) + .55 + .30 * Math.sin(u * 5.2 + .6);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, u = x / w; let q = 1.55 * Math.exp(-u * 11) + .55 + .30 * Math.sin(u * 5.2 + .6);
     for (const k of KAYNAK_U) { const e = Math.abs(u - k + (n2[i] - .5) * .012) / .022; q += 2.9 * Math.exp(-e * e * .9); }
     q += (n1[i] - .5) * 1.25; q = Math.max(0, Math.min(R.length - 1.001, q)); const j = q | 0, f = q - j, p = i * 4, s = .93 + .14 * n2[i];
     for (let c = 0; c < 3; c++) d[p + c] = sinir((R[j][c] + (R[j + 1][c] - R[j][c]) * f) * s); d[p + 3] = 255; }
@@ -200,7 +210,7 @@ function inconelTonu(aniso) {
 
 export function createMaterials(maxAniso = 8) {
   const an = Math.max(1, Math.min(8, maxAniso || 8));
-  const D = { kum: kumDokusu(an), kirisik: kirisikDokusu(an), firca: fircaDokusu(an), karbon: karbonDokusu(an), kabartma: kabartmaDokusu(an), hon: honDokusu(an), kaynak: kaynakDokusu(an), yazi: yaziDokusu(an) };
+  const D = { kum: kumDokusu(an), kirisik: kirisikDokusu(an), firca: fircaDokusu(an), karbon: karbonDokusu(an), kabartma: kabartmaDokusu(an), hon: honDokusu(an), kaynak: kaynakDokusu(an), yazi: yaziDokusu(an), petek: petekDokusu(an), oluk: olukDokusu(an) };
   const inconelMap = inconelTonu(an);
   // Detay tarifi: [doku, karo mm (kutu) | 'uv' tekrar, normal gücü, pürüz genliği, çukur gücü, geniş ton lekesi, geniş pürüz lekesi]
   const KUM = [D.kum, 46, .34, .08, .62, .10, .08], KUM_INCE = [D.kum, 30, .24, .07, .5, .07, .08], FIRCA = [D.firca, 50, .85, .16, 0, .05, .10], POLI = [D.kum, 21, .34, .10, .25, .05, .10], KIR = [D.kirisik, 24, .95, .36, 1, .10, .08];
@@ -268,6 +278,11 @@ export function createMaterials(maxAniso = 8) {
 
   Object.assign(H, {
     kaynak: P('#a8937a', 1, 0.34, [D.kaynak, 'uv', 1, .05, 1, 0, 0]),          // TIG dikişi
+    celik: P('#a9abae', 1, 0.33, FIRCA),                                      // çinko kaplı çelik (cıvata, braket)
+    tapa: P('#b3161c', 0.0, 0.34, POLI),                                      // nakliye tapası (açık hortum ağzı)
+    oluklu: P('#1d1f22', 0.0, 0.48, [D.oluk, 'uv', 1, 0, 1, 0, 0]),           // kıvrımlı kablo kılıfı
+    kaynakAlu: P('#c2c5c8', 1, 0.36, [D.kaynak, 'uv', 1, .05, .8, 0, 0]),
+    petek: P('#c4c7cb', 1, 0.46, [D.petek, 'uv', .9, .1, 1, 0, .06], { uv: [100 / 52, 100 / 52] }),
     toz: P('#1b1d21', 0.0, 0.40, [D.kum, 16, .22, .08, .2, .05, .08]),         // elektrostatik toz boya (sehpa)
     yazi: P('#b4b7ba', 1, 0.53, [D.yazi, 'uv', .95, 0, .8, 0, 0], { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
     etiket: P('#ffffff', 0.0, 0.42, null, { map: etiketDokusu(an), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),
@@ -279,7 +294,7 @@ export function createMaterials(maxAniso = 8) {
   const uClipPlane = { value: new THREE.Vector4(CLIP.normal.x, CLIP.normal.y, CLIP.normal.z, CLIP.constant) };
 
   // Vokselde kullanılan ortalama renk (dokulu malzemede renk çarpanı beyazdır)
-  H.inconel.userData.ort = new THREE.Color('#ab9672'); H.etiket.userData.ort = new THREE.Color('#888888'); H.carbon.userData.ort = new THREE.Color('#101113'); H.carbonMatt.userData.ort = new THREE.Color('#111214');
+  H.inconel.userData.ort = new THREE.Color('#ab9672'); H.petek.userData.ort = new THREE.Color('#3c3f43'); H.etiket.userData.ort = new THREE.Color('#888888'); H.carbon.userData.ort = new THREE.Color('#101113'); H.carbonMatt.userData.ort = new THREE.Color('#111214');
 
   const yama = (m, k, govde) => {
     const hasHeat = govde && (k === 'inconel' || k === 'iron'), dt = m.userData.detay, tip = !dt ? 0 : dt[1] === 'uv' ? 2 : 1;
