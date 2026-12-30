@@ -8,12 +8,12 @@ const DIZIN = './assets/audio/';
 
 // Mekân yanıtı: yer yansıması + duvar yansımaları + üst frekansı daha hızlı sönen dağınık kuyruk (iki kanal ilintisiz)
 const ODA = {
-  giallo: { t60: 0.55, boy: 0.75, kuyruk: 0.052, parlak: 5200, ilk: [[2.9, .30], [7.4, .22], [11.8, -.17], [17.3, .15], [24.9, -.11], [33.1, .08]] },
-  showroom: { t60: 1.15, boy: 1.35, kuyruk: 0.060, parlak: 6800, ilk: [[2.9, .28], [13.1, .22], [19.7, -.17], [28.3, .15], [41.0, .12], [55.7, -.09]] },
-  atolye: { t60: 0.80, boy: 1.00, kuyruk: 0.058, parlak: 4200, ilk: [[2.9, .32], [9.2, .24], [14.6, -.19], [21.4, .15], [30.2, -.12], [38.8, .10]] },
+  giallo: { toh: 682034, t60: 0.55, boy: 0.75, kuyruk: 0.036, parlak: 5200, ilk: [[2.8, -.30], [8.2, .22], [11.3, -.17], [16.5, -.15], [25.1, .11], [33.3, .08]] },
+  showroom: { toh: 151461, t60: 1.15, boy: 1.35, kuyruk: 0.036, parlak: 6800, ilk: [[2.7, .28], [14.1, .22], [19.6, -.17], [27.7, .15], [38.3, .12], [60.8, -.09]] },
+  atolye: { toh: 80190, t60: 0.80, boy: 1.00, kuyruk: 0.038, parlak: 4200, ilk: [[2.5, .32], [9.3, .24], [14.3, -.19], [20.4, -.15], [33.6, -.12], [38.1, -.10]] },
 };
 function odaYaniti(ctx, ad) {
-  const o = ODA[ad] || ODA.giallo, sr = ctx.sampleRate, n = Math.round(sr * o.boy), buf = ctx.createBuffer(2, n, sr); let t = 90154;
+  const o = ODA[ad] || ODA.giallo, sr = ctx.sampleRate, n = Math.round(sr * o.boy), buf = ctx.createBuffer(2, n, sr); let t = o.toh;
   const r = () => ((t = (t * 16807) % 2147483647) / 1073741823.5) - 1;
   for (let c = 0; c < 2; c++) {
     const d = buf.getChannelData(c), b0 = Math.round(sr * 0.012), k = -6.91 / (o.t60 * sr); let l1 = 0, l2 = 0, h = 0;
@@ -76,9 +76,9 @@ export function createAudio() {
       const { json, wav } = await indir(), buf = await ctx.decodeAudioData(wav.slice(0)), veri = new Float32Array(buf.length); veri.set(buf.getChannelData(0));
       cek = await cekirdekKur(ctx, { veri, bolgeler: json.bolgeler, banka: [...CYL].sort((a, b) => a.fire - b.fire).map(c => c.bank), redline: S.REDLINE, idle: S.IDLE });
       const G = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
-      const ana = G(0), kuru = G(1), islak = G(0.5), hp = ctx.createBiquadFilter(), conv = ctx.createConvolver(), comp = ctx.createDynamicsCompressor(), tavan = ctx.createWaveShaper();
+      const ana = G(0), kuru = G(1), islak = G(0.35), hp = ctx.createBiquadFilter(), conv = ctx.createConvolver(), comp = ctx.createDynamicsCompressor(), tavan = ctx.createWaveShaper();
       hp.type = 'highpass'; hp.frequency.value = 240; hp.Q.value = 0.6; conv.normalize = false; conv.buffer = odaYaniti(ctx, oda);
-      comp.threshold.value = -15; comp.knee.value = 12; comp.ratio.value = 2.6; comp.attack.value = 0.006; comp.release.value = 0.16;
+      comp.threshold.value = -9; comp.knee.value = 9; comp.ratio.value = 2.4; comp.attack.value = 0.005; comp.release.value = 0.14;
       tavan.curve = tavanEgrisi(); tavan.oversample = '2x';
       cek.node.connect(kuru).connect(ana); cek.node.connect(hp).connect(conv).connect(islak).connect(ana); ana.connect(comp).connect(tavan).connect(ctx.destination);
       n = { ana, kuru, islak, conv }; hazir = true;
@@ -95,7 +95,7 @@ export function createAudio() {
         if (!on) medyaOturumu(true);
         if (!hazir) { if (!kuruluyor) kuruluyor = kur().finally(() => { kuruluyor = null; }); await kuruluyor; }
         on = !on;
-        if (on) { await ctx.resume(); git(n.ana.gain, 1, 0.09); }
+        if (on) { await ctx.resume(); git(n.ana.gain, 1.35, 0.09); }
         else { git(n.ana.gain, 0, 0.05); medyaOturumu(false); setTimeout(() => { if (!on && ctx.state === 'running') ctx.suspend(); }, 300); }
         return on;
       } catch (e) { console.warn('ses açılamadı', e); return null; }
@@ -106,7 +106,7 @@ export function createAudio() {
       if (!on || !hazir) return;
       const uzak = v ? kis((v.distance - 4) / 26, 0, 1) : 0.4, i = YER[yer];
       if (v && v.studio && v.studio !== oda && ODA[v.studio]) { oda = v.studio; n.conv.buffer = odaYaniti(ctx, oda); }
-      git(n.islak.gain, i === 2 ? 0.10 : (0.42 + 0.42 * uzak), 0.1, 0.004); git(n.kuru.gain, i === 2 ? 1 : 1 - 0.18 * uzak, 0.1, 0.004);
+      git(n.islak.gain, i === 2 ? 0.10 : (0.30 + 0.34 * uzak), 0.1, 0.004); git(n.kuru.gain, i === 2 ? 1 : 1 - 0.18 * uzak, 0.1, 0.004);
       cek.ilet({
         rpm: st.rpm, load: st.load, throttle: st.running && !st.mars ? st.throttle : 0, boost: st.boost, turboRpm: st.turboRpm, running: st.running && !st.mars, mars: st.mars, limiter: st.limiter,
         arka: v ? v.exhaustFacing : 0.6, yakin: 1 - uzak, kesit: v && v.mode !== 'tam' ? 1 : 0, pan: v ? kis(v.pan, -0.28, 0.28) : 0, yer: i,

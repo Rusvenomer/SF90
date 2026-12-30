@@ -50,7 +50,7 @@ export class SF90Motor {
   setState(m) {
     const h = this.h, k = (v, a, b) => (v < a ? a : v > b ? b : v);
     const rpm = k(+m.rpm || 0, 0, 9500);
-    if (this.ilk) { this.ilk = false; this.rpm = this.rpmHam = this.rpmAlt = rpm; this.yuk = +m.load || 0; this.canli = m.running ? 1 : 0; this.gaz = +m.throttle || 0; this.boost = +m.boost || 0; this.turbo = +m.turboRpm || 0; this.sonGaz = this.gaz; this.sonYuk = this.yuk; }
+    if (this.ilk) { this.ilk = false; this.rpm = this.rpmHam = this.rpmAlt = rpm; this.yuk = +m.load || 0; this.canli = this.h.running = m.running ? 1 : 0; this.gaz = +m.throttle || 0; this.boost = +m.boost || 0; this.turbo = +m.turboRpm || 0; this.sonGaz = this.gaz; this.sonYuk = this.yuk; }
     // devir 60 Hz basamaklarla gelir: bir sonraki iletiye kadar doğrusal yürüt
     if (this.sonMsg >= 0) { const d = k(this.t - this.sonMsg, this.sr / 250, this.sr / 12); this.aralik += (d - this.aralik) * 0.2; }
     this.sonMsg = this.t; h.rpm = rpm; this.rpmEgim = (rpm - this.rpmHam) / (this.aralik * 1.1);
