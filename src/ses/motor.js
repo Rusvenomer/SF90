@@ -38,6 +38,8 @@ export class SF90Motor {
 
     this.xL = new Float32Array(this.B); this.xR = new Float32Array(this.B); this.pL = new Float32Array(this.B); this.pR = new Float32Array(this.B); this.mk = new Float32Array(this.B);
     this.z = new Float64Array(64);                                                // süzgeç durumları
+    // yayıcı: egzoz borusu ve susturucu içi yansımalar darbeyi zamana yayar (tümgeçiren, tınıyı değiştirmez)
+    this.yD = [0.00083, 0.00171, 0.00293].map(t => Math.round(t * sr)); this.yG = [0.46, 0.42, 0.36]; this.yBL = this.yD.map(d => new Float32Array(d)); this.yBR = this.yD.map(d => new Float32Array(d)); this.yI = [0, 0, 0];
     // patlamalar: 8'lik havuz
     this.pA = new Float32Array(8); this.pE = new Float32Array(8); this.pD = new Float32Array(8); this.pY = new Uint8Array(8); this.pB = new Int32Array(8); this.pU = 0;
     this.k0 = { sev: 0, lp: 0.5, dir: 0, sur: 1, emme: 0, tur: 0, dud: 0, mek: 0, valf: 0, mgu: 0 }; this.k1 = { ...this.k0 };
@@ -149,6 +151,12 @@ export class SF90Motor {
       if (kal <= 0) this.vAc[v] = 0; else { this.vW[v] = w; this.vPoz[v] = p; this.vKal[v] = kal; this.vBek[v] = 0; }
     }
     this.vUst = ust;
+
+    for (let k = 0; k < 3; k++) {
+      const a = this.yBL[k], b = this.yBR[k], D = a.length, g = this.yG[k]; let q = this.yI[k];
+      for (let i = 0; i < n; i++) { const dl = a[q], dr = b[q], vl = xL[i] + g * dl, vr = xR[i] + g * dr; a[q] = vl; b[q] = vr; xL[i] = dl - g * vl; xR[i] = dr - g * vr; if (++q >= D) q = 0; }
+      this.yI[k] = q;
+    }
 
     // --- katman düzeyleri (blok boyunca doğrusal yürür)
     const A = this.k0, D = this.k1; for (const k in A) A[k] = D[k];
