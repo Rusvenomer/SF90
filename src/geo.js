@@ -7,17 +7,33 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const clean = g => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); g.clearGroups(); g.morphAttributes = {}; return g; };
 export const G = {
   // Kutu projeksiyonlu UV (1 UV = 100 mm): dokular ölçekli dursun diye
-  boxUV(g) { g = clean(g); const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
-    for (let i = 0; i < p.count; i += 3) { let a = 0, b = 0, c = 0; for (let k = 0; k < 3; k++) { a += Math.abs(n.getX(i + k)); b += Math.abs(n.getY(i + k)); c += Math.abs(n.getZ(i + k)); }
-      for (let k = i; k < i + 3; k++) { const x = p.getX(k) / 100, y = p.getY(k) / 100, z = p.getZ(k) / 100; if (a >= b && a >= c) u.setXY(k, z, y); else if (b >= c) u.setXY(k, x, z); else u.setXY(k, x, y); } } return g; },
+  boxUV(g) { g = clean(g); const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, P = p.array, N = n.array, U = u.array, cnt = p.count;
+    for (let i = 0; i < cnt; i += 3) { const j0 = i * 3, j1 = j0 + 3, j2 = j0 + 6;
+      const a = Math.abs(N[j0]) + Math.abs(N[j1]) + Math.abs(N[j2]), b = Math.abs(N[j0 + 1]) + Math.abs(N[j1 + 1]) + Math.abs(N[j2 + 1]), c = Math.abs(N[j0 + 2]) + Math.abs(N[j1 + 2]) + Math.abs(N[j2 + 2]);
+      const mode = a >= b && a >= c ? 0 : b >= c ? 1 : 2;
+      for (let k = i; k < i + 3; k++) { const j = k * 3, uv = k * 2, x = P[j] * 0.01, y = P[j + 1] * 0.01, z = P[j + 2] * 0.01;
+        if (mode === 0) { U[uv] = z; U[uv + 1] = y; } else if (mode === 1) { U[uv] = x; U[uv + 1] = z; } else { U[uv] = x; U[uv + 1] = y; } } }
+    u.needsUpdate = true; return g; },
   // Aynı konum+normal+uv köşelerini birleştirip indeksli geometriye çevirir (tipik tablo: bellek 1/4)
   weld(g) { if (g.index || !g.attributes.normal || !g.attributes.uv) return g; const n = g.attributes.position.count, P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv.array; if (P.length !== n * 3 || N.length !== n * 3 || U.length !== n * 2) return g;
-    let cap = 1; while (cap < n * 2) cap <<= 1; const tab = new Int32Array(cap).fill(-1), idx = new Uint32Array(n), src = new Uint32Array(n), Q = new Int32Array(8), key = new Int32Array(n * 8); let m = 0;
-    for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) { Q[k] = Math.round(P[i * 3 + k] * 500); Q[k + 3] = Math.round(N[i * 3 + k] * 200); } Q[6] = Math.round(U[i * 2] * 2000); Q[7] = Math.round(U[i * 2 + 1] * 2000); let h = 0; for (let k = 0; k < 8; k++) h = Math.imul(h ^ Q[k], 0x9E3779B1) ^ (h >>> 15); h &= cap - 1;
-      for (;;) { const t = tab[h]; if (t < 0) { tab[h] = m; key.set(Q, m * 8); src[m] = i; idx[i] = m++; break; } const o = t * 8; if (key[o] === Q[0] && key[o + 1] === Q[1] && key[o + 2] === Q[2] && key[o + 3] === Q[3] && key[o + 4] === Q[4] && key[o + 5] === Q[5] && key[o + 6] === Q[6] && key[o + 7] === Q[7]) { idx[i] = t; break; } h = (h + 1) & (cap - 1); } }
-    const p = new Float32Array(m * 3), q = new Float32Array(m * 3), u = new Float32Array(m * 2); for (let j = 0; j < m; j++) { const i = src[j]; for (let k = 0; k < 3; k++) { p[j * 3 + k] = P[i * 3 + k]; q[j * 3 + k] = N[i * 3 + k]; } u[j * 2] = U[i * 2]; u[j * 2 + 1] = U[i * 2 + 1]; }
-    const o = []; for (let i = 0; i < n; i += 3) { const a = idx[i], b = idx[i + 1], c = idx[i + 2]; if (a !== b && b !== c && a !== c) o.push(a, b, c); }
-    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q, 3)); g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); g.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(o) : new Uint32Array(o), 1)); g.setDrawRange(0, Infinity); return g; },
+    let cap = 1; while (cap < n * 2) cap <<= 1; const mask = cap - 1, tab = new Int32Array(cap).fill(-1), idx = new Uint32Array(n), src = new Uint32Array(n), key = new Int32Array(n * 8); let m = 0;
+    for (let i = 0; i < n; i++) { const i3 = i * 3, i2 = i * 2;
+      const q0 = Math.round(P[i3] * 500), q1 = Math.round(P[i3 + 1] * 500), q2 = Math.round(P[i3 + 2] * 500);
+      const q3 = Math.round(N[i3] * 200), q4 = Math.round(N[i3 + 1] * 200), q5 = Math.round(N[i3 + 2] * 200);
+      const q6 = Math.round(U[i2] * 2000), q7 = Math.round(U[i2 + 1] * 2000);
+      let h = Math.imul(q0, 0x9E3779B1) ^ (q0 >>> 15);
+      h = Math.imul(h ^ q1, 0x9E3779B1) ^ (h >>> 15); h = Math.imul(h ^ q2, 0x9E3779B1) ^ (h >>> 15);
+      h = Math.imul(h ^ q3, 0x9E3779B1) ^ (h >>> 15); h = Math.imul(h ^ q4, 0x9E3779B1) ^ (h >>> 15);
+      h = Math.imul(h ^ q5, 0x9E3779B1) ^ (h >>> 15); h = Math.imul(h ^ q6, 0x9E3779B1) ^ (h >>> 15);
+      h = (Math.imul(h ^ q7, 0x9E3779B1) ^ (h >>> 15)) & mask;
+      for (;;) { const t = tab[h]; if (t < 0) { const o = m * 8; tab[h] = m; key[o] = q0; key[o + 1] = q1; key[o + 2] = q2; key[o + 3] = q3; key[o + 4] = q4; key[o + 5] = q5; key[o + 6] = q6; key[o + 7] = q7; src[m] = i; idx[i] = m++; break; }
+        const o = t * 8; if (key[o] === q0 && key[o + 1] === q1 && key[o + 2] === q2 && key[o + 3] === q3 && key[o + 4] === q4 && key[o + 5] === q5 && key[o + 6] === q6 && key[o + 7] === q7) { idx[i] = t; break; }
+        h = (h + 1) & mask; } }
+    const p = new Float32Array(m * 3), q = new Float32Array(m * 3), u = new Float32Array(m * 2);
+    for (let j = 0; j < m; j++) { const i = src[j], i3 = i * 3, j3 = j * 3, i2 = i * 2, j2 = j * 2; p[j3] = P[i3]; p[j3 + 1] = P[i3 + 1]; p[j3 + 2] = P[i3 + 2]; q[j3] = N[i3]; q[j3 + 1] = N[i3 + 1]; q[j3 + 2] = N[i3 + 2]; u[j2] = U[i2]; u[j2 + 1] = U[i2 + 1]; }
+    const outIdx = new Uint32Array(n); let oi = 0;
+    for (let i = 0; i < n; i += 3) { const a = idx[i], b = idx[i + 1], c = idx[i + 2]; if (a !== b && b !== c && a !== c) { outIdx[oi++] = a; outIdx[oi++] = b; outIdx[oi++] = c; } }
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q, 3)); g.setAttribute('uv', new THREE.BufferAttribute(u, 2)); g.setIndex(new THREE.BufferAttribute(m < 65536 ? new Uint16Array(outIdx.subarray(0, oi)) : outIdx.slice(0, oi), 1)); g.setDrawRange(0, Infinity); return g; },
   merge(list) { const l = list.filter(Boolean).map(clean); return l.length === 1 ? l[0] : mergeGeometries(l, false); },
   at(g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(1, 1, 1))); return g; },
   // Silindir, a'dan b'ye (Vector3 veya [x,y,z]); r2 verilirse konik
@@ -33,8 +49,9 @@ export const G = {
   rbox(w, h, d, r = 3, seg = 2) { return new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2 - .01, h / 2 - .01, d / 2 - .01)); },
   // Et kalınlıklı boru: eğri + dış/iç yarıçap (sayı ya da t=>mm). UV.x = 0..1 akış boyunca (h.inconel ısı rengi bunu kullanır). ri=0 -> dolu çubuk.
   pipe(pts, ro, ri = 0, { seg = 48, rad = 20, tension = .5, closed = false } = {}) { const c = pts.getPointAt ? pts : new THREE.CatmullRomCurve3(pts.map(p => p.isVector3 ? p : V(...p)), closed, 'catmullrom', tension);
-    const fo = typeof ro === 'function' ? ro : () => ro, fi = typeof ri === 'function' ? ri : () => ri, F = c.computeFrenetFrames(seg, closed), P = [], Nn = [], U = [], I = []; const hollow = fi(0) > 0;
-    const skin = (f, flip) => { const b = P.length / 3; for (let i = 0; i <= seg; i++) { const t = i / seg, o = c.getPointAt(t), r = f(t), n = F.normals[i], m = F.binormals[i]; for (let j = 0; j <= rad; j++) { const a = j / rad * Math.PI * 2, x = Math.cos(a), y = Math.sin(a), d = V(n.x * x + m.x * y, n.y * x + m.y * y, n.z * x + m.z * y); P.push(o.x + d.x * r, o.y + d.y * r, o.z + d.z * r); if (flip) d.negate(); Nn.push(d.x, d.y, d.z); U.push(t, j / rad); } }
+    const fo = typeof ro === 'function' ? ro : () => ro, fi = typeof ri === 'function' ? ri : () => ri, F = c.computeFrenetFrames(seg, closed), P = [], Nn = [], U = [], I = []; const hollow = fi(0) > 0, invSeg = 1 / seg, invRad = 1 / rad, tau = Math.PI * 2;
+    const skin = (f, flip) => { const b = P.length / 3; for (let i = 0; i <= seg; i++) { const t = i * invSeg, o = c.getPointAt(t), r = f(t), n = F.normals[i], m = F.binormals[i], nx = n.x, ny = n.y, nz = n.z, mx = m.x, my = m.y, mz = m.z, ox = o.x, oy = o.y, oz = o.z;
+      for (let j = 0; j <= rad; j++) { const fj = j * invRad, a = fj * tau, x = Math.cos(a), y = Math.sin(a), dx = nx * x + mx * y, dy = ny * x + my * y, dz = nz * x + mz * y; P.push(ox + dx * r, oy + dy * r, oz + dz * r); if (flip) Nn.push(-dx, -dy, -dz); else Nn.push(dx, dy, dz); U.push(t, fj); } }
       for (let i = 0; i < seg; i++) for (let j = 0; j < rad; j++) { const q = b + i * (rad + 1) + j, w = q + rad + 1; flip ? I.push(q, w, q + 1, w, w + 1, q + 1) : I.push(q, q + 1, w, w, q + 1, w + 1); } };
     skin(fo, false); if (hollow) skin(fi, true);
     if (!closed) for (const e of [0, 1]) { const i = e * seg, o = c.getPointAt(e), n = F.normals[i], m = F.binormals[i], tn = F.tangents[i].clone().multiplyScalar(e ? 1 : -1), b = P.length / 3; for (let j = 0; j <= rad; j++) for (const r of [fo(e), hollow ? fi(e) : 0]) { const a = j / rad * Math.PI * 2, x = Math.cos(a) * r, y = Math.sin(a) * r; P.push(o.x + n.x * x + m.x * y, o.y + n.y * x + m.y * y, o.z + n.z * x + m.z * y); Nn.push(tn.x, tn.y, tn.z); U.push(e, j / rad); }

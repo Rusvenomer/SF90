@@ -53,7 +53,9 @@ export function initCharts(app) {
   }
   const drawCurves = () => { drawCurve(tq, 0, r => lerpTable(S.TORQUE, r), 900, 300, 'Nm', [6000, 800]); drawCurve(pw, 1, r => cvOf(lerpTable(S.TORQUE, r), r), 900, 300, 'cv', [7500, 780]); };
 
-  const visible = () => fire.clientWidth > 0;
+  const panel = $('#p-veriler');
+  let isVisible = false;
+  const visible = () => isVisible && !panel.hidden;
   function update() {
     const c = st.cyl[sel];
     if (!visible()) return;
@@ -64,6 +66,12 @@ export function initCharts(app) {
     [st.torque, st.power].forEach((v, i) => { const o = ops[i]; if (!o) return; o.dot.setAttribute('cx', o.X(st.rpm)); o.dot.setAttribute('cy', o.Y(Math.max(0, v))); });
   }
   let lastW = 0;
-  new ResizeObserver(() => { const w = fire.parentElement.clientWidth; if (!w || w === lastW) return; lastW = w; drawFire(); drawPV(); drawCurves(); update(); }).observe($('#p-veriler'));
+  new ResizeObserver(() => {
+    const w = fire.parentElement.clientWidth;
+    isVisible = w > 0;
+    if (!w || w === lastW) return;
+    lastW = w;
+    drawFire(); drawPV(); drawCurves(); update();
+  }).observe(panel);
   return { update, frame() { if (visible()) { moveCursor(); movePV(); } }, choose, get selected() { return sel; } };
 }

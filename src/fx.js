@@ -9,7 +9,7 @@ const TOP = 228.5, FR = 43;
 function flameMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, clipping: true,
-    uniforms: { uI: { value: 0 }, uHot: { value: 0 }, uTime: { value: 0 } },
+    uniforms: { uI: { value: 0 }, uHot: { value: 0 }, uStage: { value: 0 }, uTime: { value: 0 } },
     vertexShader: `#include <clipping_planes_pars_vertex>
       varying vec3 vP; varying vec3 vN; varying vec3 vE; varying vec2 vUv;
       void main(){
@@ -22,27 +22,36 @@ function flameMaterial() {
         #include <clipping_planes_vertex>
       }`,
     fragmentShader: `#include <clipping_planes_pars_fragment>
-      uniform float uI, uHot, uTime;
+      uniform float uI, uHot, uStage, uTime;
       varying vec3 vP; varying vec3 vN; varying vec3 vE; varying vec2 vUv;
       void main(){
         #include <clipping_planes_fragment>
         float face = abs(dot(normalize(vN), normalize(vE)));
+        float radial = pow(max(face, 0.001), 1.35);
+        float axial = smoothstep(0.0, 0.14, vUv.y) * smoothstep(1.0, 0.86, vUv.y);
         // Çok katmanlı 3B türbülanslı yanma cephesi
         float n1 = sin(vP.x * 21.0 + uTime * 34.0) * sin(vP.z * 25.0 - uTime * 29.0);
         float n2 = sin(vP.y * 15.0 + uTime * 22.0 + n1 * 1.4);
         float n = 0.52 + 0.30 * n1 + 0.18 * n2;
         float topBias = smoothstep(0.0, 0.85, vUv.y);
-        float core = pow(face, 2.2) * uHot * (0.65 + 0.35 * topBias);
-        // HDR çıkış: UnrealBloomPass seçici olarak sıcak çekirdeği yumuşakça ışıldatır
-        vec3 outerC = vec3(1.35, 0.32, 0.02);
-        vec3 midC = vec3(1.85, 0.88, 0.14);
-        vec3 sparkC = vec3(0.75, 1.12, 2.05);
-        vec3 whiteC = vec3(2.2, 2.1, 1.9);
-        vec3 c = mix(outerC, midC, smoothstep(0.15, 0.85, face * n));
-        c = mix(c, sparkC, clamp(core * 0.9, 0.0, 1.0));
-        c = mix(c, whiteC, pow(clamp(core, 0.0, 1.0), 2.4) * 0.85);
-        float alpha = uI * (0.34 + 0.66 * face) * clamp(0.72 + 0.38 * n, 0.35, 1.2);
-        gl_FragColor = vec4(c, alpha);
+        float core = pow(max(face, 0.001), 2.1) * uHot * (0.62 + 0.38 * topBias);
+
+        // Çok aşamalı yanma rengi: kıvılcım mavi-beyaz -> altın-turuncu güç cephesi -> koyu kehribar egzoz közü
+        vec3 sparkBlue = vec3(0.70, 1.25, 2.45);
+        vec3 whiteCore = vec3(2.45, 2.30, 2.05);
+        vec3 powerGold = vec3(2.05, 0.92, 0.15);
+        vec3 powerOrange = vec3(1.50, 0.36, 0.025);
+        vec3 afterglow = vec3(0.95, 0.18, 0.01);
+
+        float earlyMask = 1.0 - smoothstep(0.0, 0.42, uStage);
+        float lateMask = smoothstep(0.52, 1.0, uStage);
+        vec3 flameCol = mix(powerOrange, powerGold, smoothstep(0.18, 0.86, radial * n));
+        flameCol = mix(flameCol, afterglow, lateMask * 0.78);
+        flameCol = mix(flameCol, sparkBlue, clamp(earlyMask * (0.38 + 0.62 * topBias) * 0.85, 0.0, 1.0));
+        flameCol = mix(flameCol, whiteCore, pow(clamp(core, 0.0, 1.0), 2.2) * (0.85 - 0.55 * lateMask));
+
+        float alpha = uI * (0.28 + 0.72 * radial) * (0.25 + 0.75 * axial) * clamp(0.72 + 0.38 * n, 0.35, 1.18);
+        gl_FragColor = vec4(flameCol, alpha);
       }`,
   });
 }
@@ -96,7 +105,7 @@ export function createFx(app) {
 
   // Kesit ve röntgen kiplerinde silindir içi yanma ışığı (piston ve gömlekleri canlı aydınlatır)
   const bankLights = [0, 1].map(b => {
-    const pt = new THREE.PointLight('#ff7b24', 0, 3.6, 2);
+    const pt = new THREE.PointLight('#ff7b24', 0, 3.8, 2);
     pt.position.set(0, 195, 0);
     pt.userData.noGtao = true;
     banks[b].add(pt);
@@ -160,29 +169,36 @@ export function createFx(app) {
         }
       }
       const still = app.explode < 0.02 && !app.isolated;
-      flames.visible = still && app.layers.krank?.visible !== false;
+      const sealedFlames = mode === 'tam' && still && app.layers.govde?.visible !== false && app.layers.kafa?.visible !== false;
+      flames.visible = still && !sealedFlames && app.layers.krank?.visible !== false;
       flowRoot.visible = still && api.flowOn;
 
       const bankPeak = [0, 0];
       const bankZ = [0, 0];
       const bankW = [0, 0];
+      const bankStage = [0, 0];
 
-      if (flames.visible) for (let i = 0; i < 8; i++) {
-        const c = st.cyl[i], m = fl[i];
-        const glow = c.psi < 150 ? Math.min(1, Math.max(0, (c.T - 900) / 1400)) * (1 - c.psi / 150) : 0;
-        const k = st.running && st.rpm > 100 ? Math.min(1, Math.max(c.burn * 1.35, glow)) : 0;
-        m.visible = k > 0.02;
-        if (!m.visible) continue;
-        const h = Math.max(4, TOP - (c.h + S.PISTON_CH));
-        m.scale.set(FR, h, FR);
-        const u = m.material.uniforms;
-        u.uI.value = Math.min(0.98, 0.28 + k * 0.85) * Math.min(1, k * 6);
-        u.uHot.value = Math.min(1.05, c.burn * 1.5);
-        u.uTime.value = t + i;
+      if (flames.visible) {
+        for (let i = 0; i < 8; i++) {
+          const c = st.cyl[i], m = fl[i];
+          const glow = c.psi < 150 ? Math.min(1, Math.max(0, (c.T - 900) / 1400)) * (1 - c.psi / 150) : 0;
+          const k = st.running && st.rpm > 100 ? Math.min(1, Math.max(c.burn * 1.35, glow)) : 0;
+          m.visible = k > 0.02;
+          if (!m.visible) continue;
+          const h = Math.max(4, TOP - (c.h + S.PISTON_CH));
+          m.scale.set(FR, h, FR);
+          // 0 = kıvılcım başlangıcı (<28°), 0.5 = güç cephesi (28..90°), 1 = egzoz közü (90..150°)
+          const stage = c.psi > 350 ? 0.0 : Math.min(1, Math.max(0, (c.psi - 12) / 138));
+          const u = m.material.uniforms;
+          u.uI.value = Math.min(0.98, 0.28 + k * 0.85) * Math.min(1, k * 6);
+          u.uHot.value = Math.min(1.08, c.burn * 1.55);
+          u.uStage.value = stage;
+          u.uTime.value = t + i;
 
-        if (k > bankPeak[c.bank]) bankPeak[c.bank] = k;
-        bankZ[c.bank] += c.z * k;
-        bankW[c.bank] += k;
+          if (k > bankPeak[c.bank]) { bankPeak[c.bank] = k; bankStage[c.bank] = stage; }
+          bankZ[c.bank] += c.z * k;
+          bankW[c.bank] += k;
+        }
       }
 
       const showGlowLight = flames.visible && mode !== 'tam' && st.running;
@@ -190,7 +206,13 @@ export function createFx(app) {
         const lt = bankLights[b];
         if (showGlowLight && bankPeak[b] > 0.05) {
           lt.position.set(0, 196, bankW[b] > 0 ? bankZ[b] / bankW[b] : 0);
-          lt.intensity = bankPeak[b] * 2.8;
+          lt.intensity = bankPeak[b] * 3.0;
+          // Kıvılcım anında hafif soğuk-beyaz, güç zamanında turuncu-kehribar
+          lt.color.setRGB(
+            1.0,
+            bankStage[b] < 0.25 ? 0.78 : 0.48,
+            bankStage[b] < 0.25 ? 0.52 : 0.14
+          );
         } else {
           lt.intensity = 0;
         }

@@ -42,9 +42,21 @@ export function initConsole(app, audio) {
     document.querySelectorAll('[data-audio]').forEach(b => b.setAttribute('aria-pressed', b.dataset.audio === audio.mode));
   });
 
+  let lastBarScale = -1, lastHot = null;
   return {
     togglePause: () => setPause(!st.paused), setPause,
-    frame() { fill.style.transform = `scaleX(${Math.min(1, st.rpm / 8000)})`; fill.classList.toggle('hot', st.rpm > 7500); },
+    frame() {
+      const s = Math.min(1, st.rpm / 8000);
+      if (Math.abs(s - lastBarScale) >= 0.0005) {
+        lastBarScale = s;
+        fill.style.transform = `scaleX(${s})`;
+      }
+      const hot = st.rpm > 7500;
+      if (hot !== lastHot) {
+        lastHot = hot;
+        fill.classList.toggle('hot', hot);
+      }
+    },
     update() {
       const r = String(Math.round(st.rpm / 10) * 10); text($('#rpm'), r);
       if (st.mode === 'free' && !dragRpm) rpmr.value = st.rpm;

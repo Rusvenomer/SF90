@@ -1,4 +1,5 @@
-// Sahne, katmanlar, kesit/röntgen/patlatma, stüdyo aydınlatma, termal durum ve kamera.
+// Sahne, katmanlar, kesit/röntgen/patlatma, iç hacim gizleme (occlusion),
+// isteğe bağlı çizim (on-demand render), akustik kamera açısı ve stüdyo kontrolü.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { S, CYL } from './spec.js';
@@ -30,6 +31,26 @@ export const CUT_VIEWS = {
 };
 const SC = 0.01; // mm -> dünya (dm)
 
+// Tam ve kapalı görünümde dış gövdelerin tamamen örttüğü iç parçalar
+const SEALED_OCCLUDERS = {
+  krank: ['govde', 'kafa', 'zamanlama'],
+  biyel: ['govde', 'kafa', 'zamanlama'],
+  piston: ['govde', 'kafa', 'zamanlama'],
+  gomlek: ['govde', 'kafa', 'zamanlama'],
+  supap: ['kafa', 'zamanlama'],
+  'supap-yuvasi': ['kafa', 'zamanlama'],
+  kulbutor: ['kafa', 'zamanlama'],
+  'eksantrik-egzoz': ['kafa', 'zamanlama'],
+  'yatak-kapagi': ['kafa', 'zamanlama'],
+  'eksantrik-emme': ['kafa', 'zamanlama', 'yakit'], // ön üçlü kam yüksek basınç pompasını sürer
+  buji: ['kafa', 'yakit'],
+  zincir: ['govde', 'zamanlama'],
+  zincirray: ['govde', 'zamanlama'],
+  aradisli: ['govde', 'zamanlama'],
+  krankdislisi: ['govde', 'zamanlama'],
+  fazlayici: ['govde', 'zamanlama'],
+};
+
 export async function createApp(host, {
   mods = ['block', 'crank', 'timing', 'mgu', 'heads', 'air'],
   onProgress = () => {},
@@ -59,6 +80,7 @@ export async function createApp(host, {
   const layers = Object.fromEntries(Object.entries(LAYERS).map(([id, ad]) => [id, { id, ad, visible: true }]));
   let explode = 0, hi = null, iso = null, tween = null, mode = 'tam', cut = { axis: 'enine', pos: 0.17 };
   let thermalOverride = null;
+  let renderDirty = true;
 
   const app = {
     THREE, S, K, G, CYL, M, st, scene, camera, controls, renderer, root, registry, layers, updaters,
@@ -84,13 +106,16 @@ export async function createApp(host, {
     mesh(g, m, o = {}) { const x = new THREE.Mesh(g, m); Object.assign(x, o); return x; },
   };
 
+  // Tüm parça modüllerini paralel ön-yükle, ilerleme çubuğunu koruyarak sırayla kur
+  const modPromises = mods.map(m => import(`./parts/${m}.js`));
   let done = 0;
   const errors = [];
-  for (const m of mods) {
+  for (let i = 0; i < mods.length; i++) {
+    const m = mods[i];
     onProgress(done / mods.length, m);
     await new Promise(r => setTimeout(r));
     try {
-      const mod = await import(`./parts/${m}.js`);
+      const mod = await modPromises[i];
       const r = await mod.build(ctx);
       root.add(r.root);
       if (r.update) updaters.push(r.update);
@@ -116,16 +141,65 @@ export async function createApp(host, {
   app.errors = errors;
   onProgress(1, '');
 
-  const vis = () => registry.forEach(r => { r.obj.visible = iso ? r.id === iso : layers[r.layer]?.visible !== false; });
-  app.setLayer = (id, v) => { layers[id].visible = v; vis(); emit('layers'); };
-  app.setIsolate = id => { iso = id; vis(); emit('isolate', id); };
+  const markDirty = () => { renderDirty = true; };
+  const updateShadowSpread = () => {
+    rsys.setShadowSpread(explode > 0.05 || layers.sanziman?.visible !== false);
+  };
+
+  const vis = () => {
+    const sealed = mode === 'tam' && explode < 0.005 && !iso;
+    let changed = false;
+    for (let i = 0; i < registry.length; i++) {
+      const r = registry[i];
+      let show = iso ? r.id === iso : layers[r.layer]?.visible !== false;
+      if (show && sealed) {
+        const req = SEALED_OCCLUDERS[r.id];
+        if (req) {
+          let occluded = true;
+          for (let j = 0; j < req.length; j++) {
+            if (layers[req[j]]?.visible === false) { occluded = false; break; }
+          }
+          if (occluded) show = false;
+        }
+      }
+      if (r.obj.visible !== show) {
+        r.obj.visible = show;
+        changed = true;
+      }
+    }
+    if (changed) {
+      rsys.markAoDirty();
+      rsys.setShadowDirty();
+      app.syncParts(true);
+      markDirty();
+    }
+  };
+
+  app.setLayer = (id, v) => {
+    layers[id].visible = v;
+    vis();
+    updateShadowSpread();
+    markDirty();
+    emit('layers');
+  };
+  app.setIsolate = id => {
+    iso = id;
+    vis();
+    updateShadowSpread();
+    markDirty();
+    emit('isolate', id);
+  };
   app.setExplode = e => {
     explode = e;
-    registry.forEach(r => {
+    for (let i = 0; i < registry.length; i++) {
+      const r = registry[i];
       const p = r.patla || [0, 0, 0];
       r.obj.position.set(r.base.x + p[0] * e, r.base.y + p[1] * e, r.base.z + p[2] * e);
-    });
+    }
+    vis();
+    updateShadowSpread();
     rsys.setExplode(e);
+    markDirty();
     emit('explode', e);
   };
   app.setCut = c => {
@@ -139,27 +213,36 @@ export async function createApp(host, {
       CLIP.normal.set(-Math.SQRT1_2, Math.SQRT1_2, 0);
       CLIP.constant = u * SC;
     }
+    M.syncClip();
     if (app.setMode) prune();
+    rsys.markAoDirty();
+    markDirty();
     emit('cut', cut);
   };
   app.setMode = m => {
     mode = m;
     M.setMode(m, STUDIOS[rsys.studio]?.cutTone || 1);
+    vis();
     prune();
+    rsys.markAoDirty();
+    markDirty();
     emit('mode', m);
   };
   app.setStudio = id => {
     rsys.setStudio(id);
     if (mode === 'kesit') M.setMode('kesit', STUDIOS[rsys.studio]?.cutTone || 1);
+    markDirty();
     emit('studio', rsys.studio);
   };
   app.setQuality = q => {
     rsys.setQuality(q);
+    markDirty();
     emit('quality', rsys.quality);
   };
   app.setThermalOverride = v => {
     thermalOverride = v;
-    M.setThermal(v ?? st.exhaustHeat);
+    M.setThermal(v ?? st.exhaustHeat, 0);
+    markDirty();
   };
 
   // Kesitte, kesilip atılan yarıda kalan dış parçaların (turbo çarkı, cıvata, kelepçe) havada asılı kalmasını önler
@@ -193,9 +276,12 @@ export async function createApp(host, {
     } else {
       tween = { p0: camera.position.clone(), t0: controls.target.clone(), p, t, k: 0 };
     }
+    rsys.markAoDirty();
+    markDirty();
     emit('view', id);
   };
-  controls.addEventListener('start', () => { tween = null; });
+  controls.addEventListener('start', () => { tween = null; markDirty(); });
+  controls.addEventListener('change', markDirty);
 
   const hiMat = new THREE.MeshBasicMaterial({
     color: '#e4002b', transparent: true, opacity: 0.35, depthTest: true,
@@ -219,6 +305,7 @@ export async function createApp(host, {
         hiG.push(h);
       });
     }
+    markDirty();
     emit('highlight', id);
   };
 
@@ -245,56 +332,138 @@ export async function createApp(host, {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
     rsys.resize(w, h);
+    markDirty();
+  };
+
+  // Sıfır bellek ayırmalı 3B kamera akustik perspektif bilgisi
+  const _camDir = new THREE.Vector3();
+  const _acoustic = { distance: 18, exhaustFacing: 0.5, topFacing: 0.3, pan: 0, mode: 'tam', studio: 'giallo' };
+  app.getAcousticView = () => {
+    _camDir.subVectors(camera.position, controls.target);
+    const dist = _camDir.length();
+    if (dist > 1e-4) _camDir.divideScalar(dist);
+    else _camDir.set(0, 0, 1);
+    _acoustic.distance = Math.max(2, Math.min(40, dist));
+    _acoustic.exhaustFacing = (_camDir.z + 1) * 0.5;
+    _acoustic.topFacing = Math.max(0, _camDir.y);
+    _acoustic.pan = Math.max(-0.28, Math.min(0.28, -_camDir.x * 0.28));
+    _acoustic.mode = mode;
+    _acoustic.studio = rsys.studio;
+    return _acoustic;
   };
 
   let fr = 0;
-  const dirty = () => { rsys.setShadowDirty(); };
+  const dirty = () => { rsys.setShadowDirty(); rsys.markAoDirty(); markDirty(); };
   ['layers', 'isolate', 'explode', 'cut', 'mode', 'studio', 'quality'].forEach(e => app.on(e, dirty));
 
-  app.render = () => {
-    if (!st.paused && st.running && (mode !== 'tam' || explode > 0.01) && (fr++ % 6 === 0)) dirty();
-    rsys.render(mode);
-  };
-  app.syncParts = () => { for (const u of updaters) u(st, app); };
+  const _lastCamPos = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const _lastCamQuat = new THREE.Quaternion();
+  const _lastTarget = new THREE.Vector3(Infinity, Infinity, Infinity);
 
+  app.render = () => {
+    if (!st.paused && st.running && (mode !== 'tam' || explode > 0.01) && (fr++ % 6 === 0)) {
+      rsys.setShadowDirty();
+      rsys.markAoDirty();
+    }
+    rsys.render(mode);
+    _lastCamPos.copy(camera.position);
+    _lastCamQuat.copy(camera.quaternion);
+    _lastTarget.copy(controls.target);
+    renderDirty = false;
+  };
+
+  // Kirli-kontrol (dirty-checked) kinematik senkronizasyon
+  let lastTheta = NaN, lastTurbo = NaN, lastLoad = NaN, lastBoost = NaN, lastVvtI = NaN, lastVvtE = NaN;
+  app.syncParts = (force = false) => {
+    if (!force &&
+        Math.abs(st.theta - lastTheta) < 1e-4 &&
+        Math.abs(st.turboAngle - lastTurbo) < 1e-4 &&
+        Math.abs(st.load - lastLoad) < 1e-3 &&
+        Math.abs(st.boost - lastBoost) < 1e-3 &&
+        Math.abs(st.vvtI - lastVvtI) < 1e-2 &&
+        Math.abs(st.vvtE - lastVvtE) < 1e-2) {
+      return false;
+    }
+    lastTheta = st.theta;
+    lastTurbo = st.turboAngle;
+    lastLoad = st.load;
+    lastBoost = st.boost;
+    lastVvtI = st.vvtI;
+    lastVvtE = st.vvtE;
+    for (let i = 0; i < updaters.length; i++) updaters[i](st, app);
+    renderDirty = true;
+    return true;
+  };
+
+  // Çift yönlü uyarlamalı dinamik çözünürlük ölçeği (yalnızca aktif çizilen karelerde)
   let slow = 0, cnt = 0;
-  const adapt = dt => {
-    if (pixelRatio) return; // ekran görüntüsü veya sabit oran modunda dokunma
+  const adapt = (dt, didRender) => {
+    if (pixelRatio || !didRender) return;
     slow += dt;
-    if (++cnt < 60) return;
-    const pr = renderer.getPixelRatio();
-    if (slow / cnt > 1 / 24 && pr > 1) renderer.setPixelRatio(Math.max(1, pr * 0.8));
+    if (++cnt < 45) return;
+    const avg = slow / cnt;
+    const ds = rsys.dynamicScale;
+    if (avg > 0.038 && ds > 0.70) rsys.setDynamicScale(Math.max(0.70, ds - 0.10));
+    else if (avg < 0.019 && ds < 1.0) rsys.setDynamicScale(Math.min(1.0, ds + 0.08));
     slow = cnt = 0;
   };
 
+  let lastDidRender = true;
   app.tick = dt => {
-    adapt(dt);
+    adapt(dt, lastDidRender);
     st.step(dt);
 
     // Canlı egzoz termal ışıması: yüksek devir + yükte Inconel manifold kızarır
     const rpmNorm = Math.max(0, (st.rpm - 3200) / (S.REDLINE - 3200));
     const targetHeat = st.running ? Math.min(1.12, Math.pow(rpmNorm, 1.35) * (0.28 + 0.92 * st.load)) : 0;
     const rate = targetHeat > st.exhaustHeat ? dt * 0.72 : dt * 0.28;
-    st.exhaustHeat += (targetHeat - st.exhaustHeat) * Math.min(1, rate);
-    M.setThermal(thermalOverride ?? st.exhaustHeat);
+    const prevHeat = st.exhaustHeat;
+    if (!st.paused) {
+      st.exhaustHeat += (targetHeat - st.exhaustHeat) * Math.min(1, rate);
+    }
+    const pulse = (st.running && !st.paused && st.exhaustHeat > 0.15)
+      ? Math.sin(st.t * 17.3) * 0.65 + Math.sin(st.t * 29.7) * 0.35
+      : 0;
+    M.setThermal(thermalOverride ?? st.exhaustHeat, pulse);
+    if (!st.paused && (Math.abs(st.exhaustHeat - prevHeat) > 0.001 || (st.exhaustHeat > 0.15 && st.running))) {
+      renderDirty = true;
+    }
 
-    app.syncParts();
+    const moving = !st.paused && (st.running || st.rpm > 0.5 || st.turboRpm > 5);
+    if (moving) renderDirty = true;
+
+    app.syncParts(false);
+
     if (tween) {
       tween.k = Math.min(1, tween.k + dt / 0.9);
       const e = 1 - (1 - tween.k) ** 3;
       camera.position.lerpVectors(tween.p0, tween.p, e);
       controls.target.lerpVectors(tween.t0, tween.t, e);
       if (tween.k >= 1) tween = null;
+      renderDirty = true;
     }
     controls.update();
+
+    if (camera.position.distanceToSquared(_lastCamPos) > 1e-6 ||
+        controls.target.distanceToSquared(_lastTarget) > 1e-6 ||
+        Math.abs(camera.quaternion.dot(_lastCamQuat)) < 0.999995) {
+      renderDirty = true;
+    }
+
     emit('tick', dt);
-    app.render();
+    if (renderDirty) {
+      app.render();
+      lastDidRender = true;
+    } else {
+      lastDidRender = false;
+    }
   };
 
   new ResizeObserver(app.resize).observe(host);
   app.resize();
   app.setLayer('sanziman', false);
   app.setView('genel', false);
-  app.syncParts();
+  vis();
+  app.syncParts(true);
   return app;
 }

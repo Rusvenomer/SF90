@@ -107,14 +107,15 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
     body.push(G.extrude([[-7, 9], [7, 9], [10, 20.5], [-10, 20.5]], s > 0 ? 12 : -22, s > 0 ? 22 : -12, { bevel: .8 }));
   }
   const bodyGeo = G.merge(body);
-  // taç: hafif çanak + 4 içbükey supap cebi (banka aynalaması x = out*u)
-  const crownGeo = [0, 1].map(b => {
+  // taç: hafif çanak + 4 içbükey supap cebi (banka aynalaması: 180° Y dönüşü)
+  const crown0 = (() => {
     const slab = yl([[0, 26], [R, 26], [R, CH - .8], [R - .8, CH], [34, CH], [26, CH - .9], [0, CH - 1.5]]);
     const tools = [];
-    for (const k of ['I', 'E']) { const v = S.VALVE[k], r = v.d / 2 + 1.1, t = v.tilt * D, x = K.out(b) * v.u, rz = -K.out(b) * t;
+    for (const k of ['I', 'E']) { const v = S.VALVE[k], r = v.d / 2 + 1.1, t = v.tilt * D, x = K.out(0) * v.u, rz = -K.out(0) * t;
       for (const s of [-1, 1]) tools.push(G.at(G.lathe([[0, 0], [r * .55, .1], [r * .85, .5], [r, 1.4], [r, 14], [0, 14]], 48, true), x, CH - 2.6, s * v.dz, 0, 0, rz)); }
     return G.sub(slab, G.merge(tools));
-  });
+  })();
+  const crownGeo = [crown0, crown0.clone().rotateY(PI)];
   const ringsG = [];
   for (const [y0, y1] of [[24.05, 25.15], [20.45, 21.75]]) ringsG.push(vert(sector(2, 358, 43.98, 40.7), y0, y1, .2));
   for (const [y0, y1] of [[14.95, 15.7], [16.9, 17.65]]) ringsG.push(vert(sector(2, 358, 43.98, 41), y0, y1, .15));
@@ -136,18 +137,37 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
       bilgi: `I-kesitli dövme biyel (${yan} banka): eksen arası 143 mm, iki cıvatalı büyük baş kapağı, yatak zarları ve bronz küçük baş burcu.` }));
     bank.add(reg(pg, { id: 'piston', ad: 'Piston ve segmanlar', layer: 'krank', guven: 'tahmin', patla: [0, 250, 0],
       bilgi: `88 mm kısa etekli yarış pistonu (${yan} banka): 2 kompresyon + 1 yağ segmanı, 4 supap cebi, içi boş 22 mm pim. Sıkıştırma oranı 9,5:1.` }));
-    return { cyls, rods, pist };
+    return { cyls, rods, pist, rg, pg };
   });
-  const o = new THREE.Object3D(), all = banks.flatMap(b => [...b.rods, ...b.pist]);
+  const o = new THREE.Object3D();
   const update = st => {
-    const a = K.crankRot(st.theta); for (let i = 0; i < spins.length; i++) spins[i].rotation.z = a;
-    for (let b = 0; b < 2; b++) { const bk = banks[b];
-      for (let j = 0; j < 4; j++) { const c = st.cyl[bk.cyls[j]], al = c.alpha, s = Math.sin(al * D);
-        // K.crankpin / K.rodRot ile aynı; karede dizi üretmemek için açık yazıldı
-        o.position.set(-S.R * s, S.R * Math.cos(al * D), c.z); o.rotation.set(0, 0, K.rodRot(al)); o.updateMatrix(); for (let k = 0; k < 3; k++) bk.rods[k].setMatrixAt(j, o.matrix);
-        o.position.set(0, c.h, c.z); o.rotation.set(0, 0, 0); o.updateMatrix(); for (let k = 0; k < 4; k++) bk.pist[k].setMatrixAt(j, o.matrix);
-      } }
-    for (let i = 0; i < all.length; i++) all[i].instanceMatrix.needsUpdate = true;
+    const a = K.crankRot(st.theta);
+    for (let i = 0; i < spins.length; i++) {
+      const sp = spins[i];
+      if (!sp.parent || sp.parent.visible) sp.rotation.z = a;
+    }
+    for (let b = 0; b < 2; b++) {
+      const bk = banks[b], doRods = bk.rg.visible, doPist = bk.pg.visible;
+      if (!doRods && !doPist) continue;
+      for (let j = 0; j < 4; j++) {
+        const c = st.cyl[bk.cyls[j]];
+        if (doRods) {
+          const al = c.alpha, s = Math.sin(al * D);
+          o.position.set(-S.R * s, S.R * Math.cos(al * D), c.z);
+          o.rotation.set(0, 0, K.rodRot(al));
+          o.updateMatrix();
+          for (let k = 0; k < 3; k++) bk.rods[k].setMatrixAt(j, o.matrix);
+        }
+        if (doPist) {
+          o.position.set(0, c.h, c.z);
+          o.rotation.set(0, 0, 0);
+          o.updateMatrix();
+          for (let k = 0; k < 4; k++) bk.pist[k].setMatrixAt(j, o.matrix);
+        }
+      }
+      if (doRods) for (let k = 0; k < 3; k++) bk.rods[k].instanceMatrix.needsUpdate = true;
+      if (doPist) for (let k = 0; k < 4; k++) bk.pist[k].instanceMatrix.needsUpdate = true;
+    }
   };
   return { root, update };
 }

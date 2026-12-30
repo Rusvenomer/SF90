@@ -172,8 +172,9 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
   const update = st => {
     if (last === null) total = st.theta; else { let d = st.theta - last; if (d > 360) d -= 720; if (d < -360) d += 720; total += d; }
     last = st.theta; const a = total * D;
-    for (let i = 0; i < rots.length; i++) rots[i].o.rotation.z = a * rots[i].ratio;
-    for (let i = 0; i < phasers.length; i++) { const p = phasers[i], vvt = p.k === 'I' ? st.vvtI : st.vvtE; p.house.rotation.z = K.camRot(total); p.rotor.rotation.z = K.camRot(total, vvt); }
+    for (let i = 0; i < rots.length; i++) { const r = rots[i]; if (!r.o.parent || r.o.parent.visible) r.o.rotation.z = a * r.ratio; }
+    for (let i = 0; i < phasers.length; i++) { const p = phasers[i]; if (p.house.parent && !p.house.parent.visible) continue; const vvt = p.k === 'I' ? st.vvtI : st.vvtE; p.house.rotation.z = K.camRot(total); p.rotor.rotation.z = K.camRot(total, vvt); }
+    if (!cg.visible) return;
     for (let i = 0; i < chains.length; i++) { const c = chains[i], off = c.rp * c.ratio * a;
       for (let k = 0; k < c.n; k++) { sample(c.path, off + k * c.pitch, pa); sample(c.path, off + (k + 1) * c.pitch, pb);
         obj.position.set((pa.x + pb.x) / 2, (pa.y + pb.y) / 2, c.z); obj.rotation.z = Math.atan2(pb.y - pa.y, pb.x - pa.x); obj.updateMatrix(); c.m[k & 1].setMatrixAt(k >> 1, obj.matrix); }

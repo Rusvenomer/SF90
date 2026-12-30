@@ -55,9 +55,13 @@ async function boot() {
   const loop = now => {
     raf = requestAnimationFrame(loop);
     const dt = prev ? Math.min(.05, (now - prev) / 1000) : .016; prev = now;
-    a.tick(dt); fx.update(dt); consoleUI.frame(); charts.frame(); audio.update(a.st, dt);
+    a.tick(dt); fx.update(dt); consoleUI.frame(); charts.frame(); audio.update(a.st, dt, a.getAcousticView());
     if ((acc += dt) > .066) { acc = 0; consoleUI.update(); charts.update(); }
-    if (++frames === 2) { window.READY = true; if (q.get('shot')) cancelAnimationFrame(raf); } // ekran görüntüsü: döngüyü dondur
+    if (++frames === 2) {
+      window.READY = true;
+      if (q.get('shot')) cancelAnimationFrame(raf);
+      else setTimeout(() => audio.prefetch(), 1500);
+    }
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelAnimationFrame(raf); raf = 0; audio.suspend(); } else if (!raf) { prev = 0; raf = requestAnimationFrame(loop); audio.resume(); } });
   raf = requestAnimationFrame(loop);

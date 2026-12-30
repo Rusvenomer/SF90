@@ -56,7 +56,9 @@ export function build({ THREE, S, K, G, M, CYL, st, reg, mesh }) {
   const plugBase = out => [out * S.PLUG.u, 227];
 
   // ---------- kafa dökümü ----------
+  let headGeo0 = null, coverShell0 = null;
   function headGeo(b) {
+    if (b === 1 && headGeo0) return headGeo0.clone().rotateY(Math.PI);
     const out = K.out(b), X = u => out * u, cz = CYL.filter(c => c.bank === b).map(c => c.z), T = trains[b];
     const prof = [[-70, 215], [74, 215], [79, 224], [79, 292], [92, 306], [92, 345], [84, 345], [84, 292], [-84, 292], [-84, 345], [-92, 345], [-92, 306], [-79, 292], [-79, 228], [-72, 218]];
     const body = ext(prof.map(([u, v]) => [X(u), v]), -245, 245);
@@ -91,7 +93,9 @@ export function build({ THREE, S, K, G, M, CYL, st, reg, mesh }) {
       c3.push(along(G.lathe([[0, -6], [5.9, -6], [5.9, 20], [9.6, 20], [9.6, 75], [0, 75]], 16), plugBase(out), plugAxis(out), z));
     }
     for (const c of [c1, c3, c2, c4]) g = G.sub(g, G.merge(c));
-    return G.boxUV(g);
+    const boxed = G.boxUV(g);
+    if (b === 0) headGeo0 = boxed;
+    return boxed;
   }
 
   // ---------- döküm dış detayları: ön alın ve yan yüz bandı ----------
@@ -137,13 +141,20 @@ export function build({ THREE, S, K, G, M, CYL, st, reg, mesh }) {
   // ---------- külbütör kapağı ----------
   function coverGeo(b) {
     const out = K.out(b), X = u => out * u, cz = CYL.filter(c => c.bank === b).map(c => c.z);
-    const M2 = l => l.map(([u, v]) => [X(u), v]);
-    const outer = ext(M2([[-93, 345], [93, 345], [93, 353], [89, 357], [88, 376], [82, 389], [69, 391], [60, 381.5], [-30, 381.5], [-40, 391], [-80, 392], [-88, 378], [-89, 357], [-93, 353]]), -245, 245, { bevel: 4 });
-    const inner = ext(M2([[-86, 335], [86, 335], [84.5, 375], [79.5, 385], [70, 386.5], [61, 377], [-31, 377], [-41, 386.5], [-78, 387.5], [-84, 376]]), -239, 239, { bevel: 2 });
-    const holes = [], wellU = 10 + (381 - 227) * Math.tan(S.PLUG.tilt * D);
-    for (const z of cz) holes.push(G.cyl([X(S.INJ.u), 365, z], [X(S.INJ.u), 400, z], 12.5), along(G.lathe([[0, 135], [10.5, 135], [10.5, 180], [0, 180]], 28), plugBase(out), plugAxis(out), z));
-    for (const [k, v] of [['I', S.CAM.I], ['E', S.CAM.E]]) for (const e of [-1, 1]) holes.push(G.cyl([X(v.u), v.v, e * 225], [X(v.u), v.v, e * 260], 17.6));
-    const shell = G.sub(G.sub(outer, inner), G.merge(holes));
+    let shell;
+    if (b === 1 && coverShell0) {
+      shell = coverShell0.clone().rotateY(Math.PI);
+    } else {
+      const M2 = l => l.map(([u, v]) => [X(u), v]);
+      const outer = ext(M2([[-93, 345], [93, 345], [93, 353], [89, 357], [88, 376], [82, 389], [69, 391], [60, 381.5], [-30, 381.5], [-40, 391], [-80, 392], [-88, 378], [-89, 357], [-93, 353]]), -245, 245, { bevel: 4 });
+      const inner = ext(M2([[-86, 335], [86, 335], [84.5, 375], [79.5, 385], [70, 386.5], [61, 377], [-31, 377], [-41, 386.5], [-78, 387.5], [-84, 376]]), -239, 239, { bevel: 2 });
+      const holes = [];
+      for (const z of cz) holes.push(G.cyl([X(S.INJ.u), 365, z], [X(S.INJ.u), 400, z], 12.5), along(G.lathe([[0, 135], [10.5, 135], [10.5, 180], [0, 180]], 28), plugBase(out), plugAxis(out), z));
+      for (const [k, v] of [['I', S.CAM.I], ['E', S.CAM.E]]) for (const e of [-1, 1]) holes.push(G.cyl([X(v.u), v.v, e * 225], [X(v.u), v.v, e * 260], 17.6));
+      shell = G.sub(G.sub(outer, inner), G.merge(holes));
+      if (b === 0) coverShell0 = shell;
+    }
+    const wellU = 10 + (381 - 227) * Math.tan(S.PLUG.tilt * D);
     const add = [shell];
     for (const [u, v, len] of [[-52, 391.8, 420], [-66, 392.2, 440], [-78, 392, 420], [75, 390.4, 430]]) add.push(G.at(G.rbox(5, 4.4, len, 2, 1), X(u), v, 0));
     const zr = [cz[0] - 52, ...cz.map(z => z + 52)];
@@ -290,30 +301,63 @@ export function build({ THREE, S, K, G, M, CYL, st, reg, mesh }) {
   }
 
   // ---------- animasyon ----------
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = V3(0, 0, 0), sc = V3(1, 1, 1), zAx = V3(0, 0, 1), rp = [0, 0];
-  const set = (im, i, x, y, z, ang, sy = 1) => { p.set(x, y, z); q.setFromAxisAngle(zAx, ang); sc.y = sy; im.setMatrixAt(i, m4.compose(p, q, sc)); im.instanceMatrix.needsUpdate = true; };
+  const m4 = new THREE.Matrix4(), me = m4.elements, rp = [0, 0];
+  const set = (im, i, x, y, z, ang, sy = 1) => {
+    const c = Math.cos(ang), s = Math.sin(ang);
+    me[0] = c; me[1] = s; me[4] = -s * sy; me[5] = c * sy;
+    me[12] = x; me[13] = y; me[14] = z;
+    im.setMatrixAt(i, m4);
+  };
   function update(state) {
     for (const d of dyn) {
-      let n = 0;
-      for (let ki = 0; ki < 2; ki++) {
-        const k = KINDS[ki], t = d.T[k], vvt = ki ? state.vvtE : state.vvtI, H0 = t.v.len - 7 - SEAT_T - 1.6;
-        d.cams[k].rotation.z = K.camRot(state.theta, vvt);
-        for (let ci = 0; ci < 4; ci++) {
-          const c = d.cyl[ci], sc0 = state.cyl[c.i], L = ki ? sc0.liftE : sc0.liftI, phi = t.phiOf(L); t.rollerAt(L, rp);
-          for (let si = 0; si < 2; si++, n++) {
-            const z = c.z + (si ? 1 : -1) * t.dz, j = ci * 2 + si;
-            set(d.vm[k], j, t.face[0] - t.ax * L, t.face[1] - t.ay * L, z, t.rot);
-            set(d.sm, n, t.face[0] + t.ax * (SEAT_T + 1.6), t.face[1] + t.ay * (SEAT_T + 1.6), z, t.rot, (H0 - L) / 37);
-            const s = t.v.len - 9 - L;
-            set(d.rm, n, t.face[0] + t.ax * s, t.face[1] + t.ay * s, z, t.rot);
-            set(d.rk[k], j, t.P[0], t.P[1], z, phi);
-            set(d.ro, n, rp[0], rp[1], z, -state.theta * D);
+      const doValves = !d.vm.I.parent || d.vm.I.parent.visible;
+      const doRockers = !d.rk.I.parent || d.rk.I.parent.visible;
+      if (!d.cams.I.parent?.parent || d.cams.I.parent.parent.visible) {
+        d.cams.I.rotation.z = K.camRot(state.theta, state.vvtI);
+      }
+      if (!d.cams.E.parent?.parent || d.cams.E.parent.parent.visible) {
+        d.cams.E.rotation.z = K.camRot(state.theta, state.vvtE);
+      }
+      if (doValves || doRockers) {
+        let n = 0;
+        for (let ki = 0; ki < 2; ki++) {
+          const k = KINDS[ki], t = d.T[k], H0 = t.v.len - 7 - SEAT_T - 1.6;
+          for (let ci = 0; ci < 4; ci++) {
+            const c = d.cyl[ci], sc0 = state.cyl[c.i], L = ki ? sc0.liftE : sc0.liftI;
+            const phi = doRockers ? t.phiOf(L) : 0;
+            if (doRockers) t.rollerAt(L, rp);
+            for (let si = 0; si < 2; si++, n++) {
+              const z = c.z + (si ? 1 : -1) * t.dz, j = ci * 2 + si;
+              if (doValves) {
+                set(d.vm[k], j, t.face[0] - t.ax * L, t.face[1] - t.ay * L, z, t.rot);
+                set(d.sm, n, t.face[0] + t.ax * (SEAT_T + 1.6), t.face[1] + t.ay * (SEAT_T + 1.6), z, t.rot, (H0 - L) / 37);
+                const s = t.v.len - 9 - L;
+                set(d.rm, n, t.face[0] + t.ax * s, t.face[1] + t.ay * s, z, t.rot);
+              }
+              if (doRockers) {
+                set(d.rk[k], j, t.P[0], t.P[1], z, phi);
+                set(d.ro, n, rp[0], rp[1], z, -state.theta * D);
+              }
+            }
           }
+        }
+        if (doValves) {
+          d.vm.I.instanceMatrix.needsUpdate = true;
+          d.vm.E.instanceMatrix.needsUpdate = true;
+          d.sm.instanceMatrix.needsUpdate = true;
+          d.rm.instanceMatrix.needsUpdate = true;
+        }
+        if (doRockers) {
+          d.rk.I.instanceMatrix.needsUpdate = true;
+          d.rk.E.instanceMatrix.needsUpdate = true;
+          d.ro.instanceMatrix.needsUpdate = true;
         }
       }
       // pompa pistonu üçlü kamın tepesinde
-      const a = Math.PI / 2 - K.camRot(state.theta, state.vvtI);
-      d.plunger.position.y = S.CAM.I.v + 11 + 1.4 * Math.cos(3 * a) + 5;
+      if (!d.plunger.parent || d.plunger.parent.visible) {
+        const a = Math.PI / 2 - K.camRot(state.theta, state.vvtI);
+        d.plunger.position.y = S.CAM.I.v + 11 + 1.4 * Math.cos(3 * a) + 5;
+      }
     }
   }
   update(st);
