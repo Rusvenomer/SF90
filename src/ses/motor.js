@@ -56,7 +56,7 @@ export class SF90Motor {
     this.sonMsg = this.t; h.rpm = rpm; this.rpmEgim = (rpm - this.rpmHam) / (this.aralik * 1.1);
     h.load = k(+m.load || 0, 0, 1); h.throttle = k(+m.throttle || 0, 0, 1); h.boost = k(+m.boost || 0, 0, 2); h.turboRpm = k(+m.turboRpm || 0, 0, 2e5);
     const once = h.running; h.running = m.running ? 1 : 0; h.limiter = m.limiter ? 1 : 0; h.mars = m.mars ? 1 : 0;
-    if (h.running && !once && !this.ilk) { this.toparla = 0; this.ilkGur = 1; }                        // ilk yanmalar düzensiz
+    if (h.running && !once && !this.ilk) { this.toparla = rpm < 1500 ? 0 : 0.6; this.ilkGur = rpm < 1500 ? 1 : 0; }                        // ilk yanmalar düzensiz
     if (m.arka !== undefined) h.arka = k(m.arka, 0, 1); if (m.yakin !== undefined) h.yakin = k(m.yakin, 0, 1); if (m.kesit !== undefined) h.kesit = k(m.kesit, 0, 1); if (m.pan !== undefined) h.pan = k(m.pan, -0.5, 0.5); if (m.yer !== undefined) h.yer = m.yer | 0;
     const dg = h.throttle - this.sonGaz; this.sonGaz = h.throttle;
     if (h.running && dg > 0.03) this.stab = Math.min(1, this.stab + dg * 1.1);
