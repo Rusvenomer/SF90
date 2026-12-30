@@ -37,7 +37,7 @@ export function createSim() {
   // Devir dinamiği küçük adımlarla: 60 Hz'de de 20 Hz'de de aynı ivme, aynı kesici ritmi
   const J = 0.40;                                          // kg·m²: krank + volan + MGU-K rotoru + debriyaj (serbest devirde 900 -> 8000 yaklaşık 0,9 sn)
   const adim = h => {
-    if (st.running && !calisti) { marsT = 0; isin = 1; }   // "Çalıştır": MGU-K krankı çevirir, sonra ilk yanma
+    if (st.running && !calisti && st.rpm < 1200) { marsT = 0; isin = 1; }   // "Çalıştır": MGU-K krankı çevirir, sonra ilk yanma (hâlâ dönüyorsa yalnız ateşleme geri gelir)
     if (!st.running) { marsT = -1; st.mars = false; }
     calisti = st.running;
     if (marsT >= 0) {
