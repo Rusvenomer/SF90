@@ -6,7 +6,7 @@ import { KAYNAK_U, YAZI, ETIKET } from '../materials.js';
 const EXH = [[[[299,70,-56],[336,152,43],[465,109,127],[454,95,200]],[[311,132,-45],[429,280,157],[465,250,182],[437,131,160]],[[372,216,139],[354,295,156],[314,307,233],[389,187,171]],[[309,140,132],[377,190,231],[447,320,200],[465,277,231]]],[[[295,70,-29],[322,139,43],[463,133,115],[461,88,197]],[[306,133,-22],[454,284,168],[464,168,193],[427,128,163]],[[396,252,161],[320,316,222],[328,271,232],[388,197,173]],[[307,138,142],[385,205,233],[439,320,192],[465,277,232]]]];
 export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
   // üçgen bütçesi için daha az segmentli sarmalayıcılar
-  const G = { ...G0, cyl: (a, b, r, r2 = r, seg = 32) => G0.cyl(a, b, r, r2, Math.min(seg, r > 20 ? 20 : 12)), ring: (a, b, ro, ri) => G0.ring(a, b, ro, ri, 24), lathe: (p, seg = 32, c) => G0.lathe(p, Math.min(seg, p.some(q => q[0] > 60) ? 52 : 32), c), bolt: (p, d, size, o) => G0.bolt(p, d, size, o), rbox: (w, h, d, r) => G0.rbox(w, h, d, r, 1) };
+  const G = { ...G0, cyl: (a, b, r, r2 = r, seg = 32) => G0.cyl(a, b, r, r2, Math.min(seg, r > 20 ? 20 : 12)), ring: (a, b, ro, ri) => G0.ring(a, b, ro, ri, 24), lathe: (p, seg = 32, c) => G0.lathe(p, Math.min(seg, p.some(q => q[0] > 48) ? 52 : 32), c), bolt: (p, d, size, o) => G0.bolt(p, d, size, o), rbox: (w, h, d, r) => G0.rbox(w, h, d, r, 1) };
   const root = new THREE.Group(), H = M.h, TAU = Math.PI * 2, D = Math.PI / 180;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const T = S.TURBO, lerp = (a, b, t) => a + (b - a) * t;
@@ -76,7 +76,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
 
     // ================= PLENUM (mat karbon) =================
     {
-      const carbon = [], alu = [], lip = [];
+      const carbon = [], alu = [], lip = [], harf = [];
       const zs = [-235, -233, -228, -218, -200, -170, -130, -80, -30, 20, 70, 120, 160, 190, 212, 226, 232, 235];
       const sec = (z, inset) => {
         const t = Math.max(0, (Math.abs(z) - 190) / 45), k = 1 - .2 * t * t * t, rear = Math.max(0, (z - 120) / 115);
@@ -95,7 +95,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       for (let z = -205; z <= 205; z += 68.3) { const q = sec(z, 0)[14]; lip.push(box(G.cyl([q.x - s * 4, q.y, z], [q.x + s * 8, q.y, z], 7.5, 7.5, 16))); alu.push(G.bolt([q.x + s * 8, q.y, z], [s, 0, 0], 6, { hex: false })); }
       // üst yüzde yazı yatağının iki yanında fitil
       for (const x of [47, 93]) carbon.push(box(G.pipe([P(x, 378.5, -205), P(x, 380, -150), P(x, 380, 110), P(x, 376, 160)], 2.6, 0, { seg: 40, rad: 8 })));
-      const tx = G.text('FERRARI', 33, 5.5); tx.applyMatrix4(new THREE.Matrix4().makeBasis(V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0))); tx.translate(s * 70, 378.6, -20); alu.push(tx);
+      const tx = G.text('FERRARI', 33, 5.5); tx.applyMatrix4(new THREE.Matrix4().makeBasis(V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0))); tx.translate(s * 70, 378.6, -20); harf.push(tx);
       if (!b) { // ortadaki daralan omurga: arkada yağ tankı kapağına (0,380,250) bağlanır
         const spz = [-250, -246, -225, -170, -80, 20, 110, 180, 225, 249.6];
         const spine = (z, in_) => { const t = (z + 250) / 500, w = lerp(17.5, 13, Math.sin(Math.PI * t)) + Math.max(0, t - .8) * 60 - in_, top = lerp(352, 380, Math.min(1, t * 1.6)) - in_, bot = 318 + in_;
@@ -103,7 +103,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
         carbon.push(box(shell(spz.map(z => spine(z, 0)), spz.map(z => spine(Math.max(-246, Math.min(245.6, z)), 3)))));
       }
       group({ id: 'plenum', ad: 'Emme plenumu', layer: 'emme', guven: 'foto', patla: [s * 40, 260, 0], bilgi: 'Mat karbon kapaklı uzun emme plenumu; V’nin içinde durur ve her silindire eşit, çok kısa birer emme borusu verir.' },
-        [[H.carbonMatt, carbon], [H.aluMach, alu], [H.plastic, lip]]);
+        [[H.carbonMatt, carbon], [H.aluMach, alu], [H.plastic, lip], [M.h.celik, harf]]);
     }
 
     // ================= RUNNER + KELEBEK =================
