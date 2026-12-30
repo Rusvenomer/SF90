@@ -51,5 +51,7 @@ export function sehpa({ THREE, G, M, app, reg, mesh }, root) {
   const g = new THREE.Group();
   for (const [m, l] of [[H.toz, toz], [H.rubber, kau], [H.aluMach, mak], [M.bolt, civ], [H.etiket, etk]]) g.add(mesh(G.merge(l), m));
   root.add(reg(g, { id: 'sehpa', ad: 'Sergi sehpası', layer: 'sehpa', guven: 'tahmin', patla: [0, 0, 0], bilgi: 'Motoru iki yan kulağından ve volan gövdesinden, dıştaki intercooler ile katalizörü altından taşıyan toz boyalı çelik sergi sehpası. Araçta yoktur.' }));
-  app.on('explode', e => { for (const c of g.children) c.visible = e < .02; });
+  // patlatmada ve zeminin altından bakarken gizlenir (render.js zemini de orada kaldırır)
+  let gor = true; const bak = () => { const v = app.explode < .02 && app.camera.position.y > -2; if (v !== gor) { gor = v; for (const c of g.children) c.visible = v; } };
+  ['explode', 'view', 'tick'].forEach(e => app.on(e, bak));
 }

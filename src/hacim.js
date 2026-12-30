@@ -22,7 +22,7 @@ export const ALAN = {
 function parcaVoksel(obj, kok, buf) {
   const { W, R, Gc, B, dokunulan } = buf; let nd = 0;
   const m = new THREE.Matrix4(), inv = kok.matrixWorld.clone().invert(), im = new THREE.Matrix4(), e = m.elements;
-  const esik = VX * VX * 0.55, iV = 1 / VX;
+  const esik = VX * VX * 0.32, iV = 1 / VX;
   obj.traverse(o => {
     if (!o.isMesh || o.userData.hi || !o.geometry?.attributes.position) return;
     const mat = Array.isArray(o.material) ? o.material[0] : o.material; if (!mat?.color) return;
@@ -54,8 +54,47 @@ function parcaVoksel(obj, kok, buf) {
   return { i, d };
 }
 
+// Kapalı motorda hiçbir yönden görünemeyen üçgenleri (kafa içi portlar, su ceketi, boru iç yüzleri, karter perdeleri...) ayıklar.
+// Üçgenin önündeki boş vokselden 144 yöne ışın yürütülür; hiçbiri dışarı çıkmıyorsa o yüz kapalı motorda görünmez. İndeks sıralanır: önce görünenler.
+// Tam görünümde yalnız ilk bölüm çizilir (drawRange), kesit/röntgen/patlatma/katman kapatmada tamamı. Ek çizim çağrısı yoktur.
+function icYuzAyikla(app, veri) {
+  const dol = new Uint8Array(NT), hal = new Uint8Array(NT); for (let j = 0; j < NT; j++) dol[j] = veri[j * 4 + 3] > 12 ? 1 : 0; // hal: 0 bilinmiyor, 1 görünür, 2 kapalı
+  const ND = 144, YON = Array.from({ length: ND }, (_, i) => { const k = (i * 77) % ND, y = 1 - 2 * (k + .5) / ND, r = Math.sqrt(1 - y * y), a = k * 2.399963; return [Math.cos(a) * r, y, Math.sin(a) * r]; }), SY = NX, SZ = NX * NY;
+  const cik = (x, y, z, dx, dy, dz) => { // 3B-DDA: dışarı çıkarsa true
+    const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1, ux = Math.abs(1 / dx), uy = Math.abs(1 / dy), uz = Math.abs(1 / dz); let tx = ux * .5, ty = uy * .5, tz = uz * .5;
+    for (;;) { if (tx < ty) { if (tx < tz) { x += sx; tx += ux; } else { z += sz; tz += uz; } } else if (ty < tz) { y += sy; ty += uy; } else { z += sz; tz += uz; }
+      if (x < 0 || y < 0 || z < 0 || x >= NX || y >= NY || z >= NZ) return true; if (dol[x + SY * y + SZ * z]) return false; } };
+  let son = 0; const hucre = j => { if (hal[j]) return hal[j] === 1; const x = j % NX, y = (j / NX | 0) % NY, z = j / SZ | 0; for (let k = 0; k < ND; k++) { const q = (k + son) % ND, d = YON[q]; if (cik(x, y, z, d[0], d[1], d[2])) { hal[j] = 1; son = q; return true; } } hal[j] = 2; return false; };
+  // Süzgeç gibi seyrek kafesler vokselde dolu görünür ama içini göstermeye devam eder: ağızları açık say
+  for (const [cx, cy, z0, z1, r] of app.seyrek || []) for (let z = z0; z <= z1; z += 5) for (let y = -r; y <= r; y += 5) for (let x = -r; x <= r; x += 5) if (x * x + y * y < r * r) dol[((cx + x - MIN[0]) / VX | 0) + SY * ((cy + y - MIN[1]) / VX | 0) + SZ * ((z - MIN[2]) / VX | 0)] = 0;
+  // yüzeye yakın boş hücrelerin durumu ve "3 hücre yakınımda görünür boşluk var mı" maskesi (çoğu iç üçgen tek bakışta elenir)
+  const yay3 = K => { let a = K, b = new Uint8Array(NT); for (const ad of [1, SY, SZ]) { for (let j = 3 * SZ; j < NT - 3 * SZ; j++) b[j] = a[j] | a[j - ad] | a[j + ad] | a[j - 2 * ad] | a[j + 2 * ad] | a[j - 3 * ad] | a[j + 3 * ad]; const t = a === K ? new Uint8Array(NT) : a; a = b; b = t; } return a; };
+  const yakin = yay3(dol), lit = new Uint8Array(NT); for (let j = 0; j < NT; j++) if (yakin[j] && !dol[j] && hucre(j)) lit[j] = 1; const civar = yay3(lit);
+  // Yüzey noktasının ÖNÜNDEKİ 25 mm içinde dışarıyı gören tek bir boş hücre varsa yüz görünür sayılır (dar aralıklar için temkinli)
+  const KOM = []; for (let z = -3; z <= 3; z++) for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) { const l = Math.hypot(x, y, z); if (l > 0 && l < 2.75) KOM.push([x, y, z, l]); } KOM.sort((a, b) => a[3] - b[3]);
+  const acik = (x, y, z, nx, ny, nz) => { const px = (x + nx * 7 - MIN[0]) / VX, py = (y + ny * 7 - MIN[1]) / VX, pz = (z + nz * 7 - MIN[2]) / VX, vx = px | 0, vy = py | 0, vz = pz | 0; if (vx < 4 || vy < 4 || vz < 4 || vx >= NX - 4 || vy >= NY - 4 || vz >= NZ - 4) return true; const j = vx + SY * vy + SZ * vz; if (lit[j]) return true; if (!civar[j]) return false;
+    const ox = vx + .5 - px, oy = vy + .5 - py, oz = vz + .5 - pz; for (let k = 0; k < KOM.length; k++) { const c = KOM[k], q = j + c[0] + SY * c[1] + SZ * c[2]; if (!lit[q]) continue; const dx = c[0] + ox, dy = c[1] + oy, dz = c[2] + oz; if (dx * nx + dy * ny + dz * nz > -.45) return true; } return false; };
+  const inv = app.root.matrixWorld.clone().invert(), m = new THREE.Matrix4(), im = new THREE.Matrix4(), sonuc = [], gordu = new Set(); let top = 0, giz = 0;
+  const doner = o => { for (let q = o; q; q = q.parent) if (q.userData.hareketli) return true; return false; };
+  for (const r of app.registry) if (r.obj.visible) r.obj.traverse(o => { // app.js'in zaten gizlediği parçalara bakılmaz
+    if (!o.isMesh || o.userData.hi || gordu.has(o.geometry)) return; gordu.add(o.geometry); const g = o.geometry, I = g.index?.array; if (!I) return;
+    const P = g.attributes.position.array, adet = o.isInstancedMesh ? o.count : 1, toplu = o.isInstancedMesh || doner(o) || HAREKETLI.has(r.id), N = I.length, gor = toplu ? null : new Uint8Array(N / 3); let gv = 0;
+    for (let q = 0; q < adet && !(toplu && gv); q++) { m.multiplyMatrices(inv, o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(q, im); m.multiply(im); } const e = m.elements;
+      const kx = (x, y, z) => e[0] * x + e[4] * y + e[8] * z + e[12], ky = (x, y, z) => e[1] * x + e[5] * y + e[9] * z + e[13], kz = (x, y, z) => e[2] * x + e[6] * y + e[10] * z + e[14];
+      for (let i = 0; i < N; i += 3) { const p = I[i] * 3, s = I[i + 1] * 3, t = I[i + 2] * 3, ax = kx(P[p], P[p + 1], P[p + 2]), ay = ky(P[p], P[p + 1], P[p + 2]), az = kz(P[p], P[p + 1], P[p + 2]), bx = kx(P[s], P[s + 1], P[s + 2]), by = ky(P[s], P[s + 1], P[s + 2]), bz = kz(P[s], P[s + 1], P[s + 2]), cx = kx(P[t], P[t + 1], P[t + 2]), cy = ky(P[t], P[t + 1], P[t + 2]), cz = kz(P[t], P[t + 1], P[t + 2]);
+        const e1x = bx - ax, e1y = by - ay, e1z = bz - az, e2x = cx - ax, e2y = cy - ay, e2z = cz - az; let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x; const A = Math.hypot(nx, ny, nz); if (A < 1e-9) { nx = ny = nz = 0; } else { nx /= A; ny /= A; nz /= A; }
+        let v = acik((ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3, nx, ny, nz) || (A > 50 && (acik(ax, ay, az, nx, ny, nz) || acik(bx, by, bz, nx, ny, nz) || acik(cx, cy, cz, nx, ny, nz)));
+        if (!v && A > 160) { const k = Math.min(300, Math.ceil(A / 160)); for (let w = 0; w < k && !v; w++) { let u = (.5 + w * .7548776662) % 1, h = (.5 + w * .5698402910) % 1; if (u + h > 1) { u = 1 - u; h = 1 - h; } v = acik(ax + e1x * u + e2x * h, ay + e1y * u + e2y * h, az + e1z * u + e2z * h, nx, ny, nz); } }
+        if (v) { gv++; if (toplu) break; gor[i / 3] = 1; } } }
+    top += N / 3 * adet; if (toplu) { if (!gv) { sonuc.push([g, 0, N]); giz += N / 3 * adet; } return; }
+    if (gv * 3 >= N * .97) return; const Y = new I.constructor(N); let x = 0, y = gv * 3; for (let i = 0; i < N; i += 3) { if (gor[i / 3]) { Y[x++] = I[i]; Y[x++] = I[i + 1]; Y[x++] = I[i + 2]; } else { Y[y++] = I[i]; Y[y++] = I[i + 1]; Y[y++] = I[i + 2]; } }
+    I.set(Y); g.index.needsUpdate = true; sonuc.push([g, gv * 3, N]); giz += N / 3 - gv; });
+  return { sonuc, top, giz };
+}
+const HAREKETLI = new Set(['mgurotor', 'mgumil', 'damper', 'volan', 'krank', 'biyel', 'piston', 'zincir', 'wastegate', 'kulbutor', 'supap', 'eksantrik-emme', 'eksantrik-egzoz', 'aradisli', 'fazlayici', 'krankdislisi']);
+
 export function hacimBagla(app) {
-  let parcalar = null, imza = '', tex = null, veri = null, top = null, acik = true;
+  let parcalar = null, imza = '', tex = null, veri = null, top = null, acik = true, ayik = null, kapali = null;
   const kur = () => {
     app.root.updateMatrixWorld(true);
     const buf = { W: new Float32Array(NT), R: new Float32Array(NT), Gc: new Float32Array(NT), B: new Float32Array(NT), dokunulan: new Uint32Array(NT) };
@@ -84,6 +123,10 @@ export function hacimBagla(app) {
     if (tam) birlestir();
     ALAN.uAlanK.value.x = tam ? Math.max(0, 1 - app.explode * 6) : 0;
     ALAN.uAlanK.value.z = app.mode === 'kesit' ? 1 : 0;
+    // iç yüzler yalnız kapalı, tam ve bütün katmanları açık motorda atlanır
+    const kap = app.mode === 'tam' && app.explode < 0.005 && !app.isolated && Object.values(app.layers).every(l => l.visible || l.id === 'sanziman');
+    if (kap && !ayik && tam) { const t = performance.now(); ayik = icYuzAyikla(app, veri); app.icYuz = { toplam: ayik.top, gizli: ayik.giz, ms: Math.round(performance.now() - t) }; kapali = null; }
+    if (ayik && kap !== kapali) { kapali = kap; for (const [g, a, n] of ayik.sonuc) g.setDrawRange(0, kap ? a : n); }
     const l = STUDIOS[app.studio]?.yerelIsik; if (l) ALAN.uAlanIsik.value.set(...l);
   };
   ['layers', 'isolate', 'mode', 'explode', 'studio'].forEach(e => app.on(e, guncelle));

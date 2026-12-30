@@ -128,7 +128,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       const d = lz([[0, -1.3], [34.4, -.6], [34.4, .6], [0, 1.3]], 48); disk.push(d, G.cyl([-37, 0, 0], [37, 0, 0], 4.2, 4.2, 14), G.at(G.cyl([0, 0, -3], [0, 0, 3], 8, 8, 16), 0, 0, 0));
       const g = group({ id: 'kelebek', ad: 'Emme boruları ve gaz kelebeği', layer: 'emme', guven: 'tahmin', patla: [s * 90, 150, -60], bilgi: 'Kafa emme portlarına (Ø44) giden kısa borular ve elektronik kumandalı gaz kelebeği; kelebek açıklığı yüke göre değişir.' },
         [[H.alu, alu], [H.plastic, pl], [M.bolt, pb]]);
-      const tm = mesh(G.merge(disk), M.aluMach); tm.position.set(s * x, y, -284); g.add(tm); throttles.push(tm);
+      const tm = mesh(G.merge(disk), M.aluMach); tm.userData.hareketli = true; tm.position.set(s * x, y, -284); g.add(tm); throttles.push(tm);
     }
 
     // ================= ŞARJ HAVASI: borular + intercooler + BOV =================
@@ -174,7 +174,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       const blk = [], rub = [], clamp = [];
       const x = s * 468, y = 286;
       blk.push(box(lz([[66, -268], [72, -262], [72, -236], [76, -232], [76, -222], [72, -218], [72, -112], [76, -108], [76, -98], [72, -94], [72, -82], [56, -68], [44, -64], [40, -64], [40, -68], [53, -72], [68, -85], [68, -260]], 48, x, y)));
-      const grid = [], elem = [];
+      const grid = [], elem = []; (app.seyrek ??= []).push([x, y, -292, -262, 62]);
       blk.push(box(lz([[54, -281], [62, -290], [71, -287], [75, -276], [73, -262], [66.5, -262], [66, -274], [61, -280], [56, -277]], 48, x, y)));
       for (let k = -4; k <= 4; k++) { const o = k * 12.5, h = 2 * Math.sqrt(58 * 58 - o * o); grid.push(box(G.at(new THREE.BoxGeometry(2, h, 3.5), x + o, y, -273)), box(G.at(new THREE.BoxGeometry(h, 2, 3.5), x, y + o, -271))); }
       grid.push(box(lz([[0, -277], [10, -276], [11, -269], [0, -269]], 24, x, y)));
@@ -234,7 +234,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       }
       const c = curve([V(x, y, 470), P(344, 46, 505), P(322, 90, 560), P(255, 195, 630), P(170, 292, 700), P(126, 328, 775), P(120, 330, 830), P(120, 330, 885)]);
       inc.push(G.boru(c, t => 33.5 + 6 * Math.max(0, t - .7) / .3, t => 30.8 + 6 * Math.max(0, t - .7) / .3, { seg: 46, rad: 28, icRad: 14 }));
-      for (const t of [.06, .62]) st_.push(G.kelepce(c.getPointAt(t), c.getTangentAt(t), 34, 14, 2));
+      for (const t of [.06, KAYNAK_U[2]]) st_.push(G.kelepce(c.getPointAt(t), c.getTangentAt(t), 34, 14, 2));
       kay.push(...kaynaklar(c, 33.6, [KAYNAK_U[0], KAYNAK_U[1]]), G.kaynak(c.getPointAt(KAYNAK_U[3]), c.getTangentAt(KAYNAK_U[3]), 36.2), G.kaynak([s * 120, 330, 846], [0, 0, 1], 39.8, 3.6, 34));
       const tx = s * 120;
       st_.push(lz([[50, 846], [56, 850], [57, 898], [54, 905], [50.5, 902], [50.5, 856], [44, 850]], 56, tx, 330));
@@ -324,7 +324,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       const tp = []; for (let i = 0; i <= 10; i++) { const [r, z] = th_(i / 10); tp.push([r - .3, T.zTurb + z]); }
       tw.push(lz([[0, T.zTurb + 22.5], ...tp, [22, T.zTurb - 5], [10, T.zTurb - 8], [0, T.zTurb - 8]], 44));
       tw.push(G.cyl([0, 0, T.zTurb + 22], [0, 0, T.zTurb + 29], 6, 4.5, 6), G.cyl([0, 0, T.zComp], [0, 0, T.zTurb - 4], 6.5, 6.5, 24), G.cyl([0, 0, 118], [0, 0, 124], 8.6, 8.6, 24), G.cyl([0, 0, 146], [0, 0, 152], 8.6, 8.6, 24));
-      const rotor = new THREE.Group(); rotor.position.set(tx, ty, 0); rotor.add(mesh(G.merge(cw), M.aluMach), mesh(G.merge(tw), M.titanium));
+      const rotor = new THREE.Group(); rotor.userData.hareketli = true; rotor.position.set(tx, ty, 0); rotor.add(mesh(G.merge(cw), M.aluMach), mesh(G.merge(tw), M.titanium));
       rotor.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); g.add(rotor); rotors.push({ rotor, s });
     }
 
