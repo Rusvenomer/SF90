@@ -190,4 +190,13 @@ if (uAlanK.x > 0.001) {
   reflectedLight.directDiffuse *= mix(1.0, ao, 0.45);
   reflectedLight.directSpecular *= mix(1.0, ao, 0.45);
 }
+// alan kapalıyken (patlatma, röntgen) kapalı motordaki ortalama örtülmenin yerine sabit pay
+float sfAcik = 1.0 - 0.27 * (1.0 - uAlanK.x);
+irradiance *= sfAcik;
+#if defined( RE_IndirectDiffuse )
+iblIrradiance *= sfAcik;
+#endif
+#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+radiance *= sfAcik;
+#endif
 `;

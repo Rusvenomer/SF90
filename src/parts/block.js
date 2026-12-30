@@ -274,7 +274,7 @@ export function build(ctx) {
     for (let i = 0; i < 4; i++) f(H.black, G.ring([x, -108 + i * 16, z], [x, -102 + i * 16, z], 36.5, 34, 48));
     f(H.black, G.at(G.extrude(G.gearShape(19, 12, 3), 0, 9), x, -128, z, PI / 2));
     for (const [a, b] of [[-28, -30], [-28, 30], [26, -30], [26, 30]]) f(H.aluMach, bolt([x + a, -8, z + b], [0, 1, 0], 7));
-    f(H.etiket, etiket('barkod', 34, [x, -52, z - 36.75], ON));
+    f(H.etiket, G.yasla(G.sar(44, 22, ETIKET.barkod, ETIKET.W, ETIKET.H, 35.2), [x + 35.2 * .5, -37.5, z - 35.2 * .866], [.5, 0, -.866]));
     part(f, root, { id: 'yag_filtresi', ad: 'Yağ filtresi', layer: 'yag', bilgi: 'Basınç hattındaki yağı yataklara ve eksantriklere gitmeden önce süzer.', guven: 'tahmin', patla: [200, -40, -40] });
     const e = bag();
     for (let i = 0; i < 12; i++) e(H.aluMach, slab(rrect(130, -74, 184, 56, 12), -90 + i * 6, -87 + i * 6));

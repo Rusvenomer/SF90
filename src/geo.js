@@ -107,6 +107,8 @@ export const G = {
     l.push(G.cyl([-19, 0, R + 3], [15, 0, R + 3], 1.9, 1.9, 8), G.bolt([14, 0, R + 3], [1, 0, 0], 5, { flange: false, h: 5 }), G.cyl([-13.5, 0, R + 3], [-9, 0, R + 3], 3.9, 3.9, 6)); const g = G.merge(l); g.rotateY(don); return G.yon(g, p, d); },
   // Atlas bölgesi düzlemi: bolge [x,y,w,h] piksel, W/H atlas boyu; veri=true: DataTexture (satır 0 üstte). z+ yönüne bakar, merkezde.
   yama(w, h, [x, y, bw, bh], W, H, veri = false) { const g = new THREE.PlaneGeometry(w, h), u = g.attributes.uv; for (let i = 0; i < 4; i++) { const v = (y + (1 - u.getY(i)) * bh) / H; u.setXY(i, (x + u.getX(i) * bw) / W, veri ? v : 1 - v); } return g; },
+  // Atlas yamasını y ekseni çevresinde R yarıçaplı silindire sarar (filtre, bidon etiketi); ön yüz z+ kalır
+  sar(w, h, bolge, W, H, R, veri = false, n = 8) { const l = []; for (let i = 0; i < n; i++) { const [x, y, bw, bh] = bolge, g = G.yama(w / n, h, [x + bw * i / n, y, bw / n, bh], W, H, veri); g.translate(-w / 2 + w * (i + .5) / n, 0, 0); l.push(g); } const g = G.merge(l), P = g.attributes.position, N = g.attributes.normal; for (let i = 0; i < P.count; i++) { const a = P.getX(i) / R; P.setXYZ(i, Math.sin(a) * R, P.getY(i), Math.cos(a) * R - R); N.setXYZ(i, Math.sin(a), 0, Math.cos(a)); } return g; },
   // Düzlemi n normaline, "yukarı" yönü up olacak şekilde p noktasına yerleştirir
   yasla(g, p, n, up = [0, 1, 0]) { const z = V(...(n.toArray ? n.toArray() : n)).normalize(), x = V(...(up.toArray ? up.toArray() : up)).cross(z).normalize(), y = z.clone().cross(x), o = p.toArray ? p.toArray() : p; g.applyMatrix4(new THREE.Matrix4().makeBasis(x, y, z)); g.translate(o[0], o[1], o[2]); return g; },
   bolts(list, d = 8, o) { return G.merge(list.map(([p, n]) => G.bolt(p, n, d, o))); },

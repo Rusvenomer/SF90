@@ -269,7 +269,7 @@ export function createMaterials(maxAniso = 8) {
     carbon: P('#34363a', 0.30, 0.42, [D.karbon, 'uv', .75, .30, 1, 0, 0], { uv: [6.25, 6.25], clearcoat: 1.0, clearcoatRoughness: 0.05 }),
     carbonMatt: P('#303236', 0.30, 0.48, [D.karbon, 'uv', .75, .30, 1, 0, 0], { uv: [6.25, 6.25], clearcoat: .35, clearcoatRoughness: 0.28 }),
     shield: P('#cfcdc7', 1, 0.33, [D.kabartma, 'uv', .85, .10, .9, .10, .16], { uv: [4.17, 4.17] }),
-    inconel: P('#ffffff', 1, 0.27, [D.firca, 'uv', .35, .10, 0, .05, .14], { uv: [6, 2], map: inconelMap }),
+    inconel: P('#ffffff', 1, 0.27, [D.firca, 'uv', .20, .10, 0, .05, .14], { uv: [6, 2], map: inconelMap }),
     inconelPlain: P('#b3a48c', 1, 0.30, FIRCA),
     black: P('#191b1d', 0.0, 0.46, POLI),
     rubber: P('#141517', 0.0, 0.72, POLI),
@@ -297,7 +297,7 @@ export function createMaterials(maxAniso = 8) {
   H.inconel.userData.ort = new THREE.Color('#ab9672'); H.petek.userData.ort = new THREE.Color('#3c3f43'); H.etiket.userData.ort = new THREE.Color('#888888'); H.carbon.userData.ort = new THREE.Color('#101113'); H.carbonMatt.userData.ort = new THREE.Color('#111214');
 
   const yama = (m, k, govde) => {
-    const hasHeat = govde && (k === 'inconel' || k === 'iron'), dt = m.userData.detay, tip = !dt ? 0 : dt[1] === 'uv' ? 2 : 1;
+    const hasHeat = govde && (k === 'inconel' || k === 'iron' || k === 'kaynak'), dt = m.userData.detay, tip = !dt ? 0 : dt[1] === 'uv' ? 2 : 1;
     if (govde) { m.userData.housing = true; m.userData.cut = { value: 0 }; }
     m.customProgramCacheKey = () => `sf90-v3-${govde ? 'g' : 'i'}${tip}${hasHeat ? k : ''}`;
     const uD = dt && { value: new THREE.Vector4(tip === 1 ? 1 / dt[1] : 1, dt[2], dt[3], dt[4]) }, uM = dt && { value: new THREE.Vector4(dt[5], dt[6], m.userData.detayUV?.[0] || 1, m.userData.detayUV?.[1] || 1) };
@@ -361,7 +361,7 @@ ${tip === 1 ? `#ifndef USE_INSTANCING
       if (!govde) { s.fragmentShader = frag; return; }
 
       // Canlı kara cisim (blackbody) kızıl-kor Inconel / türbin salyangozu termal ışıması
-      if (k === 'inconel') {
+      if (k === 'inconel' || k === 'kaynak') {
         frag = frag.replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
@@ -377,10 +377,10 @@ if (uHeat > 0.01) {
   float t = clamp(uHeat * shimmer * maniMask * (0.38 + 0.76 * collHot) * coreFacing * mottle, 0.0, 1.0);
   diffuseColor.rgb *= mix(1.0, 0.20, smoothstep(0.10, 0.76, t));
   roughnessFactor = mix(roughnessFactor, 0.64, smoothstep(0.12, 0.82, t) * 0.80);
-  vec3 cherry = vec3(0.58, 0.004, 0.0);
-  vec3 crimsonOrange = vec3(1.55, 0.048, 0.001);
-  vec3 molten = vec3(2.35, 0.16, 0.004);
-  vec3 coreHot = vec3(3.45, 0.96, 0.09);
+  vec3 cherry = vec3(0.34, 0.006, 0.0);
+  vec3 crimsonOrange = vec3(0.80, 0.040, 0.0);
+  vec3 molten = vec3(1.18, 0.170, 0.004);
+  vec3 coreHot = vec3(1.55, 0.560, 0.060);
   vec3 heatCol = mix(cherry, crimsonOrange, smoothstep(0.16, 0.48, t));
   heatCol = mix(heatCol, molten, smoothstep(0.46, 0.76, t));
   heatCol = mix(heatCol, coreHot, smoothstep(0.76, 1.0, t));
@@ -400,7 +400,7 @@ if (uHeat > 0.02) {
   float t = clamp(uHeat * shimmer * turbMask * 0.88 * cf, 0.0, 1.0);
   diffuseColor.rgb *= mix(1.0, 0.25, smoothstep(0.12, 0.80, t));
   roughnessFactor = mix(roughnessFactor, 0.70, smoothstep(0.15, 0.85, t) * 0.65);
-  vec3 cIron = mix(vec3(0.50, 0.003, 0.0), vec3(1.85, 0.10, 0.002), smoothstep(0.24, 0.96, t));
+  vec3 cIron = mix(vec3(0.34, 0.003, 0.0), vec3(1.05, 0.10, 0.002), smoothstep(0.24, 0.96, t));
   totalEmissiveRadiance += cIron * pow(max(t, 0.001), 1.60);
 }`
         );
@@ -443,7 +443,7 @@ if (uCut > 0.5 && !gl_FrontFacing) {
       m.clippingPlanes = cut ? [CLIP] : null;
       m.clipShadows = cut;
       m.side = cut ? THREE.DoubleSide : THREE.FrontSide;
-      m.userData.cut.value = cut ? cutTone : 0;
+      m.userData.cut.value = cut ? (m === H.toz ? 2 : cutTone) : 0; // sehpa kesiti kırmızı değil koyu
       m.transparent = xr;
       m.opacity = xr ? 0.10 : 1.0;
       m.depthWrite = !xr;

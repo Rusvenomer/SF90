@@ -16,7 +16,7 @@ export const STUDIOS = {
     shadowOpacity: 0.30, contactOpacity: 0.78, contactColor: '#2b1500',
     bloomStrength: 0.07, bloomThreshold: 1.6, bloomRadius: 0.40,
     aoIntensity: 0.62, vibrance: 0.04, sat: 1.0, contrast: 1.02, vignette: 0.06,
-    envZemin: [0.64, 0.41, 0.020], envDuvar: [0.50, 0.475, 0.41], envTavan: [0.15, 0.155, 0.165],
+    envZemin: [0.55, 0.375, 0.045], envDuvar: [0.50, 0.475, 0.41], envTavan: [0.15, 0.155, 0.165],
     yerelIsik: [0.95, 0.90, 0.80],
     cutTone: 1,
   },
