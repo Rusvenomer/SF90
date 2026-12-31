@@ -106,7 +106,7 @@ export function kapakYap({ THREE, S, K, G }) {
     // yüzey: ızgara örnekle, üçgenle, dünyaya taşı
     function yuz(t, n, hata, hedef) {
       const f = alan(b, t), H = new Float32Array(n * n), m = n - 1, zs = [], us = [];
-      const zz = i => (t ? -251 : -256) + i / m * (t ? 496 : 506), uu = (z, j) => { const a = uV(z) + t, e = uE(z) - t; return a + (e - a) * j / m; };
+      const zz = i => (t ? -251 : -256) + i / m * (t ? 501 : 506), uu = (z, j) => { const a = uV(z) + t, e = uE(z) - t; return a + (e - a) * j / m; };
       for (let i = 0; i < n; i++) zs.push(zz(i));
       const kay = zs.map(z => Math.max(0, 1 - (z + 256) / 46)), zu = (i, j) => { const u = uu(zs[i], j); return [zs[i] + egik(u) * kay[i], u]; };
       for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) H[i * n + j] = f(...zu(i, j));
@@ -122,12 +122,20 @@ export function kapakYap({ THREE, S, K, G }) {
       // etek: kenar boyunca birleşme düzlemine iner. Üst kenarı üçgenlemenin kullandığı köşelerden geçer
       const kul = new Set(I), kenar = [[], [], [], []]; for (let k = 0; k < n; k++) [k, k * n + m, m * n + (m - k), (m - k) * n].forEach((q, e) => kul.has(q) && kenar[e].push(q));
       const cevre = kenar.map(e => e.map(k => W(...zu(k / n | 0, k % n), H[k])));
-      for (const e of cevre) for (let k = 1; k < e.length; k++) { const A = e[k - 1], B = e[k], a = [A[0], J, A[2]], c = [B[0], J, B[2]]; let nx = (B[2] - A[2]), nz = -(B[0] - A[0]); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; const dis = nx * A[0] + nz * (A[2] - off) > 0 ? 1 : -1; nx *= dis * s; nz *= dis * s;
+      // arka uç açık: zincir dişlileri kapağın içine girer; geriye yalnız frezeli flanş yüzü kalır
+      const yuzey = [], fi = alan(b, 5); if (!t) { const z = zs[m], a = uV(z), w = uE(z) - a, e = Array.from({ length: 57 }, (_, k) => a + w * k / 56), ust = u => f(z, u), alt = u => Math.min(ust(u) - 1, u > uE(z) - 7 || u < uV(z) + 7 ? 0 : Math.max(0, fi(z, u) - 3));
+        for (let k = 1; k < e.length; k++) { const [A, B] = [e[k - 1], e[k]].map(u => [W(z, u, ust(u)), W(z, u, alt(u))]); yuzey.push(...(out > 0 ? [A[1], B[1], A[0], A[0], B[1], B[0]] : [A[1], A[0], B[1], A[0], B[0], B[1]]).flat()); }
+        // birleşme yüzü: etek altındaki frezeli çerçeve (aşağı bakar)
+        const cer = (A, B, dA, dB) => { const q = [A, B, dA, dA, B, dB].map(p => [p[0], J + .05, p[2]]), ny = (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]); yuzey.push(...(ny < 0 ? q : [q[0], q[2], q[1], q[3], q[5], q[4]]).flat()); };
+        for (let i = 8; i <= m; i += 8) for (const j of [0, m]) { const p = zu(i - 8, j), q = zu(i, j), d = j ? -7.5 : 7.5; cer(W(...p, 0), W(...q, 0), W(p[0], p[1] + d, 0), W(q[0], q[1] + d, 0)); }
+        for (let j = 16; j <= m; j += 16) { const p = zu(0, j - 16), q = zu(0, j); cer(W(...p, 0), W(...q, 0), W(p[0] + 8, p[1], 0), W(q[0] + 8, q[1], 0)); } }
+      for (const e of [cevre[0], cevre[1], cevre[3]]) for (let k = 1; k < e.length; k++) { const A = e[k - 1], B = e[k], a = [A[0], J, A[2]], c = [B[0], J, B[2]]; let nx = (B[2] - A[2]), nz = -(B[0] - A[0]); const l = Math.hypot(nx, nz) || 1; nx /= l; nz /= l; const dis = nx * A[0] + nz * (A[2] - off) > 0 ? 1 : -1; nx *= dis * s; nz *= dis * s;
         const q = dis * s > 0 ? [a, A, c, c, A, B] : [a, c, A, c, B, A]; for (const v of q) { P.push(...v); N.push(nx, 0, nz); } }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return { g, cevre };
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return { g, cevre, yuzey };
     }
     const dis = yuz(0, 513, .5, 19000), ic = yuz(5, 65, 2, 2200), red = [dis.g, ic.g], bolts = [], pul = [], koyu = [], sac = [];
     if (globalThis.SAY) globalThis.SAY.kabuk = [dis.g.attributes.position.count / 3, ic.g.attributes.position.count / 3];
+    { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(dis.yuzey, 3)); g.computeVertexNormals(); pul.push(g); }
     // alt halka: iç ve dış etek arasını kapatan conta yüzü ve dışarı taşan siyah lastik hat
     const cizgi = dis.cevre.flat().map(p => [p[0], p[2]]), hat = cizgi.filter((p, i) => { const q = cizgi[(i + 1) % cizgi.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > .6; }).filter((p, i, l) => i % 3 === 0 || Math.abs(p[1]) > 225);
     const yer = (g, o, d) => G.yon(g, o, d);
@@ -173,7 +181,7 @@ export function kapakYap({ THREE, S, K, G }) {
       red.push(G.extrude(D(40, -52, 3), z0 - 3.2, z0 + 1, { bevel: .9 }), G.kab(D(30, -52, 6).map(([x, y]) => [x, y, z0 - 3]), 1.5, 2.6, [0, 0, -1], 26));
       for (const [u, h] of [[-52, 24], [-52, 12]]) red.push(G.kab([[X(u - 24), J + h, z0 - 3], [X(u + 24), J + h, z0 - 3]], 1.4, 2.4, [0, 0, -1])); }
     // conta çizgisi
-    const cg = []; for (let i = 0; i < hat.length; i++) { const p = hat[i], q = hat[(i + 1) % hat.length]; const L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < .3) continue; const ex = (q[1] - p[1]) / L, ez = -(q[0] - p[0]) / L, k = ex * p[0] + ez * (p[1] - off) > 0 ? .7 : -.7, A = [p[0] + ex * k, p[1] + ez * k], B = [q[0] + ex * k, q[1] + ez * k], don = k > 0 ? [0, 1, 2] : [0, 2, 1];
+    const cg = []; for (let i = 0; i < hat.length; i++) { const p = hat[i], q = hat[(i + 1) % hat.length]; const L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < .3 || (p[1] > 249 && q[1] > 249)) continue; const ex = (q[1] - p[1]) / L, ez = -(q[0] - p[0]) / L, k = ex * p[0] + ez * (p[1] - off) > 0 ? .7 : -.7, A = [p[0] + ex * k, p[1] + ez * k], B = [q[0] + ex * k, q[1] + ez * k], don = k > 0 ? [0, 1, 2] : [0, 2, 1];
       for (const T of [[[A[0], J - 1, A[1]], [A[0], J + 1, A[1]], [B[0], J - 1, B[1]]], [[B[0], J - 1, B[1]], [A[0], J + 1, A[1]], [B[0], J + 1, B[1]]], [[A[0], J + 1, A[1]], [p[0], J + 1.2, p[1]], [B[0], J + 1, B[1]]], [[B[0], J + 1, B[1]], [p[0], J + 1.2, p[1]], [q[0], J + 1.2, q[1]]]]) for (const v of don) cg.push(...T[v]); }
     const cgg = new THREE.BufferGeometry(); cgg.setAttribute('position', new THREE.Float32BufferAttribute(cg, 3)); cgg.computeVertexNormals();
     return { red: G.boxUV(G.merge(red)), bolts: G.merge(bolts), pul: G.merge(pul), koyu: G.merge([...koyu, ...sac]), conta: cgg };
