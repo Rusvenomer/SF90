@@ -143,9 +143,10 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
   }
   for (const b of [0, 1]) {
     const s = b ? -1 : 1, I = toW(b, ...camLocal(b, 'I')), E = toW(b, ...camLocal(b, 'E')), u = toW(b, 0, 1), end = p => [p[0] + u[0] * 27, p[1] + u[1] * 27, 338];
-    cable.push(G.kilif([end(E), [E[0] + u[0] * 52, E[1] + u[1] * 52, 340], [s * 248, 300, 338], [s * 210, 358, 334], end(I)], 3.8));
+    const w = toW(b, 1, 0), dis = (p, d, k = 0, z = 339) => [p[0] + u[0] * d + w[0] * k, p[1] + u[1] * d + w[1] * k, z]; // konnektörden dışa çıkıp geniş yayla dönen kablolar
+    cable.push(G.kilif([dis(E, 27), dis(E, 42), dis(E, 58, -24, 337), dis(E, 62, -64, 334), dis(I, 58, 24, 337), dis(I, 42, 4), dis(I, 27, 3)], 3.8));
     // ana tesisat: kapağın V tarafındaki bağlantı kutusuna iner
-    cable.push(G.kilif([end(I), [s * 150, 345, 334], [s * 108, 296, 318], [s * 70, 248, 312], [s * 62, 222, 304]], 4.6));
+    cable.push(G.kilif([dis(I, 27, -4), dis(I, 40, -5), dis(I, 51, -22), [s * 186, 356, 337], [s * 150, 338, 332], [s * 108, 292, 318], [s * 70, 248, 312], [s * 62, 222, 304]], 4.6));
     solB.push(G.rbox(22, 26, 12, 3).translate(s * 62, 218, 304));
     // kol üzerinde döküm kaburgaları
     const c = toW(b, 0, DI);
