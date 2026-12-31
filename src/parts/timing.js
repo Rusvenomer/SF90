@@ -147,10 +147,10 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
     for (const [x, y, z] of KP.yuva) isl.push(torna(x, y, [[13.8, F - .4], [13.8, F + .1], [12.4, F + .1], [12.4, z - .2]], 28));
     // çevre vidaları (0006/3, M8 x 30; pompa yanındaki uzun 0006/7 aynı baş) ve yuva tabanı
     for (const [x, y, z, r] of KP.civata) cel.push(vida(x, y, z, (r || 10) < 9 ? 6.2 : 8));
-    // somun + pul + saplama ucu (0006/14, 15). Flanştaki beş büyük yuvada çizimde görülür; tabandaki dört geniş yuvaya da konması tahmin (yuva çapı aynı)
+    // somun + pul + saplama ucu (0006/14, 15). Flanştaki beş büyük yuvada; tabandakiler alçak vida, volan üstlerinden döner
     const somun = (x, y, z) => cel.push(torna(x, y, [[10, z], [10, z + 1.6], [4, z + 1.6]], 16), G.bolt([x, y, z + 1.6], [0, 0, 1], 9.6, { flange: false, h: 8 }), torna(x, y, [[4.9, z + 8], [4.9, z + 12.4], [4, z + 13.2], [0, z + 13.2]], 12));
     for (const [x, y, z] of KP.yuva) somun(x, y, z);
-    for (const [x, y, z, r] of KP.taban) r > 11 ? somun(x, y, z) : cel.push(vida(x, y, z, 8));
+    for (const [x, y, z] of KP.taban) cel.push(vida(x, y, z, 8));
     // uzun saplamalar: elektrik motorundan geçip şanzımana gider. Boylar 0006'nın kamerasından okundu (139 ve 122 mm, pay ±5); çizim birer örnek gösterir,
     // adedi (7 düz + 2 merkezleyen) flanştaki delik çaplarından çıkarıldı: tahmin
     const Z = F - 22; KP.delik.forEach(([x, y, r], i) => { if (i < 3) return;

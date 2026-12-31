@@ -20,7 +20,7 @@ export const S = {
   CAM: { I: { u: -57, v: 345 }, E: { u: 51, v: 345 }, baseR: 15, rollerR: 9, ratio: 1.6 },
   INJ: { u: -1, tilt: 0 }, PLUG: { u: 12, v: 228.5, tilt: 42 },
   PORT_I: { u: -82, v: 262, r: 22 }, PORT_E: { u: 82, v: 255, r: 19 },
-  CHAIN_Z0: 250, CHAIN_Z1: 300, FLY_Z0: 305, FLY_Z1: 325, MGU_Z0: 330, MGU_Z1: 410, GEAR_Z0: 410,
+  CHAIN_Z0: 250, CHAIN_Z1: 300, FLY_Z0: 301, FLY_Z1: 314, MGU_Z0: 318, MGU_Z1: 390, GEAR_Z0: 390,
   TURBO: { x: 345, y: 40, zComp: 85, zTurb: 185, wheelC: 33, wheelT: 30 },
   // Supap zamanlaması (derece, ateşleme ÜÖN'ünden itibaren 0..720) - tahmin
   VT: { EVO: 130, EVC: 375, IVO: 345, IVC: 590, exp: 1.7 },
@@ -63,6 +63,9 @@ export const OLCU = [
   ['Blok yüzü - volan flanşı', '68 mm', 'tahmin', '0006 ve 0007: gerçeği 53 (±5); zincir takımımız kalın olduğu için 15 mm uzun'],
   ['Eksantrik aralığı', '108 mm', 'tahmin', '0006 ve 0007: kubbelerin arası 90 (±4); modelin supap takımı 108 istiyor, kapağın kolları buna göre açıldı'],
   ['Krank arka keçesi', 'iç 43, dış 51 mm yarıçap', 'cizim', '0006; içi krank flanşından (0007, 0009). Payı ±3'],
+  ['Volan', 'yarıçap 107 mm, beş pencere, 10 perçin', 'cizim', '0009: kamera sekiz cıvata deliği ve on perçinden çözüldü, ölçek cıvata dairesinden (yarıçap 34). Payı ±3; kalınlığı ±1,5'],
+  ['Volan pencereleri', 'merkezden 54 ile 90 mm arası', 'cizim', '0009. Payı ±3'],
+  ['Krank arka flanşı', 'yarıçap 43 mm, 16 delik', 'cizim', '0007 ve 0009. Payı ±3; derinliği tahmin'],
   ['Arkadaki uzun saplamalar', '139 ve 122 mm', 'cizim', '0006: birer örnek çizilmiş. Payı ±5; adedi (7 + 2) delik çaplarından çıkarıldı, tahmin'],
   ['Biyel boyu', '143 mm', 'tahmin', 'Forumda 137 geçiyor; 0008 ikisini ayıracak kadar kesin ölçülemedi'],
   ['Krank ekseni - güverte', '215 mm', 'tahmin', 'Biyel boyuna bağlı; 137 mm biyel ile 209 olurdu'],

@@ -39,10 +39,13 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
   // ön burun ve arka çıkış flanşı
   const shaft = [
     zl([[0, -318], [19, -318], [20, -316], [20, -262], [27, -262], [28, -260], [28, -233], [34, -231], [34, -220], [0, -220]], 48),
-    zl([[0, 220], [36, 220], [36, 227], [32, 230], [32, 250], [28, 252], [28, 261], [22, 262], [22, 285], [30, 286], [30, 298], [33, 300.5], [53, 300.5], [55, 302], [55, 305], [20, 305], [20, 303], [0, 303]], 56),
+    zl([[0, 220], [36, 220], [36, 227], [32, 230], [32, 250], [28, 252], [28, 261], [22, 262], [22, 286], [0, 286]], 56),
   ];
-  const flangeHoles = [];
-  for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * PI * 2, x = Math.cos(a) * 42, y = Math.sin(a) * 42; flangeHoles.push(G.cyl([x, y, 299.9], [x, y, 300.6], 5.5, 5.5, 16)); }
+  // arka flanş (0009, 0007): yarıçap 43, yarıçap 34'te sırayla 8 büyük + 8 küçük delik, ortada volan göbeğinin girdiği yarıçap 25 yuva
+  const cok = (r, n, x = 0, y = 0, a0 = 0) => Array.from({ length: n }, (_, i) => [x + r * Math.cos(a0 + i / n * PI * 2), y + r * Math.sin(a0 + i / n * PI * 2)]);
+  const FAZ = 14.5 * D, flangeHoles = [];
+  { const h = [cok(25, 40)]; for (let i = 0; i < 16; i++) { const a = FAZ + i * PI / 8, x = 34 * Math.cos(a), y = 34 * Math.sin(a), r = i % 2 ? 4.3 : 5.6; h.push(cok(r, i % 2 ? 12 : 14, x, y)); flangeHoles.push(G.cyl([x, y, 287.2], [x, y, 288], r + .2, r + .2, 14)); }
+    shaft.push(G.extrude(cok(43, 72), 285.2, 300, { bevel: .7, holes: h })); }
   const spins = [];
   const spinPart = (meta, meshes, parent = root) => { const holder = new THREE.Group(), spin = new THREE.Group(); spins.push(spin); meshes.forEach(m => spin.add(m)); holder.add(spin); parent.add(reg(holder, meta)); return spin; };
   spinPart({ id: 'krank', ad: 'Düz krank mili (180°)', layer: 'krank', guven: 'tahmin', patla: [0, 0, 0],
@@ -62,17 +65,47 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
     [mesh(G.merge(hub), M.steelDark), mesh(zl([[61, -311], [65, -311], [65, -277], [61, -277]], 64), M.rubber), mesh(zl(ringP, 72), M.steel), mesh(G.merge(dBolts), M.bolt), mesh(G.merge(marks), M.black)]);
 
   // ---------------- VOLAN ----------------
-  const slots = []; for (let i = 0; i < 8; i++) { const a0 = (i * 45 + 8) * D, a1 = (i * 45 + 37) * D, p = [];
-    for (let j = 0; j <= 8; j++) { const a = a0 + (a1 - a0) * j / 8; p.push([Math.cos(a) * 88, Math.sin(a) * 88]); }
-    for (let j = 8; j >= 0; j--) { const a = a0 + .06 + (a1 - a0 - .12) * j / 8; p.push([Math.cos(a) * 66, Math.sin(a) * 66]); } slots.push(p); }
-  const disc = G.extrude([...Array(96)].map((_, i) => [Math.cos(i / 96 * PI * 2) * 98, Math.sin(i / 96 * PI * 2) * 98]), 310, 317, { bevel: 1.2, holes: [...slots, { x: 0, y: 0, r: 56 }] });
-  const fw = [disc, zl([[22, 305.05], [56, 305.05], [59, 308], [59, 317], [55, 319], [22, 319]], 64), zl([[97, 307], [111, 307], [115, 310], [115, 319], [112, 322], [100, 322], [97, 318]], 96)];
-  const fb = []; for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * PI * 2; fb.push(G.bolt([Math.cos(a) * 42, Math.sin(a) * 42, 319], [0, 0, 1], 9, { h: 5.5 })); }
-  for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2; fb.push(G.bolt([Math.cos(a) * 106, Math.sin(a) * 106, 322], [0, 0, 1], 5, { h: 2.5, hex: false, flange: false })); }
-  const bal = []; for (const a of [.4, 2.9, 4.4]) bal.push(G.cyl([Math.cos(a) * 93, Math.sin(a) * 93, 316.6], [Math.cos(a) * 93, Math.sin(a) * 93, 317.3], 3.4, 3.4, 16));
-  spinPart({ id: 'volan', ad: 'Küçültülmüş volan', layer: 'krank', guven: 'tahmin', patla: [0, 0, 340],
-    bilgi: 'Hafifletme cepli küçük çaplı volan; 8 cıvatayla krank flanşına bağlanır. Arkasında MGU-K rotorlarını süren mil bulunur.' },
-    [mesh(G.merge(fw), M.steelDark), mesh(G.merge(fb), M.bolt), mesh(G.merge(bal), M.black)]);
+  // Çizim 0009: beş pencereli sac disk, iki yüzünde perçinli birer halka, ortada kamalı göbek. Ölçek cıvata dairesinden (0007 ve 0009'da yarıçap 34).
+  {
+    const ZG = 308.2, ZD = 309.4, RD = 107, N5 = 5, S5 = 72 * D, W0 = 131.5 * D;                  // göbek yüzü, diskin arka yüzü, dış yarıçap, pencere fazı
+    // pencerenin yarı açısı (derece), yarıçapa göre: içte yuvarlak, kolun beli yarıçap 78'de
+    const WIN = [[53.6, 0], [53.9, 4], [54.9, 8], [56.6, 11.6], [58.7, 15], [61.9, 20], [65, 23], [68.5, 25.3], [73, 27], [78, 27.8], [83, 27.3], [86.3, 26.3], [88.6, 24.8], [90, 22.7], [90.6, 20]];
+    const zArka = r => { const t = Math.min(1, Math.max(0, (r - 60) / 20)); return 307 + 2.4 * t * t * (3 - 2 * t); }, zOn = r => zArka(r) - 3.6;
+    const P = [], Nn = [], tri = (...v) => { for (const [p, n] of v) { P.push(...p); Nn.push(...n); } };
+    const yz = (r, a, ar) => { const f = ar ? zArka : zOn, e = .6, m = (f(r + e) - f(r - e)) / (2 * e), l = Math.hypot(m, 1), k = ar ? 1 : -1; return [[r * Math.cos(a), r * Math.sin(a), f(r)], [-m * Math.cos(a) / l * k, -m * Math.sin(a) / l * k, k / l]]; };
+    const yuzey = (r0, r1, a0, b0, a1, b1, n) => { for (const ar of [true, false]) for (let i = 0; i < n; i++) { const u = i / n, v = (i + 1) / n, q = [yz(r0, a0 + (b0 - a0) * u, ar), yz(r1, a1 + (b1 - a1) * u, ar), yz(r1, a1 + (b1 - a1) * v, ar), yz(r0, a0 + (b0 - a0) * v, ar)];
+      ar ? (tri(q[0], q[1], q[2]), tri(q[0], q[2], q[3])) : (tri(q[0], q[2], q[1]), tri(q[0], q[3], q[2])); } };
+    for (let k = 0; k < N5; k++) { const c = W0 + k * S5;
+      yuzey(48, 53.6, c, c + S5, c, c + S5, 6);
+      for (let i = 1; i < WIN.length; i++) { const [r0, w0] = WIN[i - 1], [r1, w1] = WIN[i]; yuzey(r0, r1, c + w0 * D, c + S5 - w0 * D, c + w1 * D, c + S5 - w1 * D, 6); }
+      const we = 20 * D; yuzey(90.6, 95, c + we, c + S5 - we, c + we, c + S5 - we, 6); yuzey(90.6, 95, c - we, c + we, c - we, c + we, 5);
+      // pencere cidarı: kenar çizgisi boyunca, kırılan yerde de yumuşak
+      const L = [...WIN.map(([r, w]) => [r, c + w * D]), ...[.6, .2, -.2, -.6].map(t => [90.6, c + we * t]), ...WIN.slice(1).reverse().map(([r, w]) => [r, c - w * D])], X = L.map(([r, a]) => [r * Math.cos(a), r * Math.sin(a), r]), m = X.length;
+      const nr = X.map((_, i) => { const a = X[(i + m - 1) % m], b = X[(i + 1) % m], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l, 0].map(v => v); });
+      const cx = 74 * Math.cos(c), cy = 74 * Math.sin(c), ters = nr[3][0] * (cx - X[3][0]) + nr[3][1] * (cy - X[3][1]) < 0; if (ters) nr.forEach(q => { q[0] *= -1; q[1] *= -1; });
+      for (let i = 0; i < m; i++) { const j = (i + 1) % m, A = X[i], B = X[j], p = [[A[0], A[1], zOn(A[2])], [B[0], B[1], zOn(B[2])], [B[0], B[1], zArka(B[2])], [A[0], A[1], zArka(A[2])]], n = [nr[i], nr[j], nr[j], nr[i]], t = [0, 1, 2, 0, 2, 3];
+        const yon = (p[1][0] - p[0][0]) * (p[2][2] - p[1][2]) * n[0][1] * -1 + (p[1][1] - p[0][1]) * (p[2][2] - p[1][2]) * n[0][0]; if (yon < 0) t.reverse(); tri(...t.map(q => [p[q], n[q]])); } }
+    const disk = new THREE.BufferGeometry(); disk.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); disk.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
+    // halkalar: arkada ve önde (çizimde kenarda üst üste üç sac); diskin kenarı aralarında bir çizgi içeride
+    const halka = (z0, z1) => zl([[93, z0], [RD - .6, z0], [RD, z0 + .6], [RD, z1 - .6], [RD - .6, z1], [93, z1]], 80);
+    const kenar = zl([[94, ZD - 3.6], [RD - .7, ZD - 3.6], [RD - .7, ZD], [94, ZD]], 80), sac = [halka(ZD + .05, 312), halka(303.2, ZD - 3.65)];
+    // göbek: cıvata başları yarıçap 9 yuvalara gömülür; kama 34 dişli (0009'da yarım çevrede 17 diş sayıldı)
+    const kama = (ri, ro, n = 34, bos = 0) => Array.from({ length: n * 4 }, (_, i) => { const a = (Math.floor(i / 4) + [.14 - bos, .36 + bos, .64 - bos, .86 + bos][i % 4]) / n * PI * 2, r = i % 4 === 0 || i % 4 === 3 ? ri : ro; return [r * Math.cos(a), r * Math.sin(a)]; });
+    const ic = kama(16.35, 17.55), delik = r => Array.from({ length: 8 }, (_, i) => cok(r, r > 7 ? 16 : 10, 34 * Math.cos(FAZ + i * PI / 4), 34 * Math.sin(FAZ + i * PI / 4)));
+    const gobek = [G.extrude(cok(44.2, 48), 302.5, ZG, { holes: [cok(18.6, 34), ...delik(8.9)] }), G.extrude(cok(44, 48), 300.1, 302.6, { holes: [cok(18.6, 34), ...delik(5.4)] }),
+      G.extrude(cok(18.7, 34), 290.6, ZG - 1, { holes: [ic] }), zl([[18.5, 289.2], [23.6, 289.2], [24.4, 290], [24.4, 301], [18.5, 301]], 48)];
+    const bask = zl([[44, ZG - 2], [44, ZG], [46.6, ZG], [47.6, ZG - .3], [49.4, 307.05], [51, 306.9], [51, 304], [50.3, 302.9], [44, 302.5]], 60);
+    // perçinler: her pencerenin ortasında bir büyük, bir küçük
+    const per = []; for (let k = 0; k < N5; k++) for (const [a, r, h] of [[-6.9, 7.5, 2.3], [6.9, 5.2, 2.1]]) { const w = W0 + k * S5 + a * D, x = 98 * Math.cos(w), y = 98 * Math.sin(w), bas = (z, d) => G.yon(G.lathe([[r, 0], [r, h - .8], [r - .9, h], [0, h]], d < 0 ? 10 : r > 6 ? 20 : 16), [x, y, z], [0, 0, d]); per.push(bas(312, 1), bas(303.2, -1)); if (r < 6) per.push(G.at(G.lathe([[7.2, 0], [7.2, .5], [5, .5]], 18).rotateX(PI / 2), x, y, 312)); }
+    // cıvatalar (0009/4): flanşlı, on iki köşe başlı, ortası punta delikli
+    const civ = []; for (let i = 0; i < 8; i++) { const w = FAZ + i * PI / 4, x = 34 * Math.cos(w), y = 34 * Math.sin(w), yld = Array.from({ length: 24 }, (_, j) => { const q = j / 24 * PI * 2 + i, r = j % 2 ? 5.1 : 5.9; return [r * Math.cos(q), r * Math.sin(q)]; });
+      civ.push(G.at(zl([[0, 302.6], [8.4, 302.6], [8.4, 304], [6.4, 305.4], [0, 305.4]], 16), x, y, 0), G.extrude(yld, 305, 311.4, { holes: [cok(1.5, 6)] }).translate(x, y, 0), G.at(zl([[0, 287.6], [4.6, 287.6], [5.2, 288.4], [5.2, 302.8]], 12), x, y, 0)); }
+    // segman (0009/2): göbeğin ön ucunda, kamalı mili tutar
+    const seg = G.extrude([...Array.from({ length: 25 }, (_, i) => { const a = (112 + i / 24 * 316) * D; return [18.4 * Math.cos(a), 18.4 * Math.sin(a)]; }), ...Array.from({ length: 25 }, (_, i) => { const a = (428 - i / 24 * 316) * D, r = 16.4 - (i < 2 || i > 22 ? 2.6 : 0); return [r * Math.cos(a), r * Math.sin(a)]; })], 289.4, 290.6);
+    spinPart({ id: 'volan', ad: 'Volan', layer: 'krank', guven: 'cizim', patla: [0, 0, 340],
+      bilgi: 'Beş pencereli sac volan: iki yüzüne birer halka perçinlenmiş, sekiz cıvatayla kranka bağlı. Ortasındaki kamalı göbekten geçen kısa mil gücü elektrik motoruna taşır.' },
+      [mesh(G.merge([disk, ...gobek, bask, ...sac, kenar]), M.steel), mesh(G.merge([...per, ...civ, seg]), M.bolt)]);
+  }
 
   // ---------------- BİYEL (yerel: büyük baş merkezi orijin, +Y küçük başa) ----------------
   const arcPts = (r, a0, a1, n) => [...Array(n + 1)].map((_, i) => { const a = (a0 + (a1 - a0) * i / n) * D; return [r * Math.cos(a), r * Math.sin(a)]; });
