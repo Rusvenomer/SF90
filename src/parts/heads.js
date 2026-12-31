@@ -1,6 +1,6 @@
 // Silindir kafaları, supap mekanizması, eksantrikler, külbütör kapakları, yakıt ve ateşleme (F154 FA, DOHC 32 supap).
 // Banka-yerel eksenler: x = out*u, y = v (silindir ekseni), z = dünya z. Ölçüler mm.
-export function build({ THREE, S, K, G, M, CYL, st, reg, mesh }) {
+export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
   const root = new THREE.Group(), D = Math.PI / 180;
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z), RR = S.CAM.rollerR, BASE = S.CAM.baseR, RT = 6, KINDS = ['I', 'E'];
   const SEAT_T = 59;                       // yay oturma yüzeyi: supap ekseni boyunca tabladan uzaklık
@@ -169,6 +169,7 @@ export function build({ THREE, S, K, G, M, CYL, st, reg, mesh }) {
     for (const [u, v, len] of [[-52, 394, 416], [-66, 394.4, 436], [-78, 394.2, 416], [75, 392.6, 426]]) isl.push(G.at(G.rbox(3.3, .9, len, .35, 1), X(u), v, 0));
     // kapak contası: kafa ile kapak arasından taşan siyah lastik hat
     for (const sd of [-1, 1]) conta.push(G.at(new THREE.BoxGeometry(1.4, 2.2, 488), X(sd * 92.6), 345, 0), G.at(new THREE.BoxGeometry(184, 2.2, 1.4), 0, 345, sd * 244.6));
+    for (const z of cz) conta.push(G.ring([X(S.INJ.u), 374.6, z], [X(S.INJ.u), 377, z], 12.7, 4.7, 28), G.ring([X(S.INJ.u), 376.6, z], [X(S.INJ.u), 378.6, z], 12.7, 10.6, 28)); // enjektör kuyusu toz contası
     return { red: G.boxUV(G.merge(add)), bolts: G.merge(bolts), isl: G.merge(isl), conta: G.merge(conta) };
   }
 
@@ -234,6 +235,8 @@ export function build({ THREE, S, K, G, M, CYL, st, reg, mesh }) {
 
     add(bank, 'kafa', 'Silindir kafası', 'kafa', 'Alüminyum alaşım döküm: pentroof yanma odaları, Y biçimli emme/egzoz portları ve su ceketi. Emme V tarafında, egzoz dışta.', 'tahmin', [0, 80, 0], mesh(headGeo(b), M.h.alu), ...endDetails(b));
     const cv = coverGeo(b);
+    // enjektör kuyuları dar ama içi görünür: iç yüz ayıklayıcısı ağızlarını açık saysın
+    for (const c of cyl) for (let v = 335; v < 405; v += 6) for (const [p, q] of [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]]) { const r = K.bankRot(b), x = X(S.INJ.u) + p; (app.kuyu ??= []).push([x * Math.cos(r) - v * Math.sin(r), x * Math.sin(r) + v * Math.cos(r), c.z + q]); }
     add(bank, 'kulbutor-kapagi', 'Külbütör kapağı', 'kafa', 'Kırmızı krinkıl boyalı kapak; bobin ve enjektör kuyuları ortada. Ferrari’nin kırmızı kapak geleneği.', 'foto', [0, 330, 0], mesh(cv.red, M.h.red), mesh(cv.bolts, M.h.celik), mesh(cv.isl, M.h.aluMach), mesh(cv.conta, M.h.rubber),
       mesh(G.merge(cyl.map(c => along(G.lathe([[8.2, 66], [9, 66], [9, 153], [8.2, 153]], 24, true), plugBase(out), plugAxis(out), c.z))), M.h.aluDark));
 

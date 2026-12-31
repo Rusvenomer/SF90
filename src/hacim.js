@@ -12,6 +12,7 @@ export const ALAN = {
   uAlanInv: { value: new THREE.Vector3(100 / (NX * VX), 100 / (NY * VX), 100 / (NZ * VX)) },
   uAlanK: { value: new THREE.Vector4(0, VX / 100, 0, -2.6) },   // güç, voksel (dm), kesit etkin, zemin y
   uAlanIsik: { value: new THREE.Vector3(1, 1, 1) },              // yerel yansımanın stüdyo tonu
+  uAlanN: { value: 4 },                                          // koni adımı (performans kipinde 2)
   uZeminG: { value: new THREE.Vector4(0, 0.75, 4.3, 5.2) },      // zemin gölgesi elipsi: merkez x,z, yarıçap x,z (dm)
 };
 { // ilk kareye kadar boş alan
@@ -67,6 +68,7 @@ function icYuzAyikla(app, veri) {
   let son = 0; const hucre = j => { if (hal[j]) return hal[j] === 1; const x = j % NX, y = (j / NX | 0) % NY, z = j / SZ | 0; for (let k = 0; k < ND; k++) { const q = (k + son) % ND, d = YON[q]; if (cik(x, y, z, d[0], d[1], d[2])) { hal[j] = 1; son = q; return true; } } hal[j] = 2; return false; };
   // Süzgeç gibi seyrek kafesler vokselde dolu görünür ama içini göstermeye devam eder: ağızları açık say
   for (const [cx, cy, z0, z1, r] of app.seyrek || []) for (let z = z0; z <= z1; z += 5) for (let y = -r; y <= r; y += 5) for (let x = -r; x <= r; x += 5) if (x * x + y * y < r * r) dol[((cx + x - MIN[0]) / VX | 0) + SY * ((cy + y - MIN[1]) / VX | 0) + SZ * ((z - MIN[2]) / VX | 0)] = 0;
+  for (const [x, y, z] of app.kuyu || []) dol[((x - MIN[0]) / VX | 0) + SY * ((y - MIN[1]) / VX | 0) + SZ * ((z - MIN[2]) / VX | 0)] = 0;
   // yüzeye yakın boş hücrelerin durumu ve "3 hücre yakınımda görünür boşluk var mı" maskesi (çoğu iç üçgen tek bakışta elenir)
   const yay3 = K => { let a = K, b = new Uint8Array(NT); for (const ad of [1, SY, SZ]) { for (let j = 3 * SZ; j < NT - 3 * SZ; j++) b[j] = a[j] | a[j - ad] | a[j + ad] | a[j - 2 * ad] | a[j + 2 * ad] | a[j - 3 * ad] | a[j + 3 * ad]; const t = a === K ? new Uint8Array(NT) : a; a = b; b = t; } return a; };
   const yakin = yay3(dol), lit = new Uint8Array(NT); for (let j = 0; j < NT; j++) if (yakin[j] && !dol[j] && hucre(j)) lit[j] = 1; const civar = yay3(lit);
@@ -76,7 +78,8 @@ function icYuzAyikla(app, veri) {
     const ox = vx + .5 - px, oy = vy + .5 - py, oz = vz + .5 - pz; for (let k = 0; k < KOM.length; k++) { const c = KOM[k], q = j + c[0] + SY * c[1] + SZ * c[2]; if (!lit[q]) continue; const dx = c[0] + ox, dy = c[1] + oy, dz = c[2] + oz; if (dx * nx + dy * ny + dz * nz > -.45) return true; } return false; };
   const inv = app.root.matrixWorld.clone().invert(), m = new THREE.Matrix4(), im = new THREE.Matrix4(), sonuc = [], gordu = new Set(); let top = 0, giz = 0;
   const doner = o => { for (let q = o; q; q = q.parent) if (q.userData.hareketli) return true; return false; };
-  for (const r of app.registry) if (r.obj.visible) r.obj.traverse(o => { // app.js'in zaten gizlediği parçalara bakılmaz
+  // külbütör kapağı hariç: tesisatın arkasındaki dar aralık yakından görülüyor, kazancı da küçük
+  for (const r of app.registry) if (r.obj.visible && r.id !== 'kulbutor-kapagi') r.obj.traverse(o => { // app.js'in zaten gizlediği parçalara bakılmaz
     if (!o.isMesh || o.userData.hi || gordu.has(o.geometry)) return; gordu.add(o.geometry); const g = o.geometry, I = g.index?.array; if (!I) return;
     const P = g.attributes.position.array, adet = o.isInstancedMesh ? o.count : 1, toplu = o.isInstancedMesh || doner(o) || HAREKETLI.has(r.id), N = I.length, gor = toplu ? null : new Uint8Array(N / 3); let gv = 0;
     for (let q = 0; q < adet && !(toplu && gv); q++) { m.multiplyMatrices(inv, o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(q, im); m.multiply(im); } const e = m.elements;
@@ -123,13 +126,14 @@ export function hacimBagla(app) {
     if (tam) birlestir();
     ALAN.uAlanK.value.x = tam ? Math.max(0, 1 - app.explode * 6) : 0;
     ALAN.uAlanK.value.z = app.mode === 'kesit' ? 1 : 0;
+    ALAN.uAlanN.value = app.quality === 'performans' ? 2 : 4;
     // iç yüzler yalnız kapalı, tam ve bütün katmanları açık motorda atlanır
     const kap = app.mode === 'tam' && app.explode < 0.005 && !app.isolated && Object.values(app.layers).every(l => l.visible || l.id === 'sanziman');
     if (kap && !ayik && tam) { const t = performance.now(); ayik = icYuzAyikla(app, veri); app.icYuz = { toplam: ayik.top, gizli: ayik.giz, ms: Math.round(performance.now() - t) }; kapali = null; }
     if (ayik && kap !== kapali) { kapali = kap; for (const [g, a, n] of ayik.sonuc) g.setDrawRange(0, kap ? a : n); }
     const l = STUDIOS[app.studio]?.yerelIsik; if (l) ALAN.uAlanIsik.value.set(...l);
   };
-  ['layers', 'isolate', 'mode', 'explode', 'studio'].forEach(e => app.on(e, guncelle));
+  ['layers', 'isolate', 'mode', 'explode', 'studio', 'quality'].forEach(e => app.on(e, guncelle));
   app.hacim = { get acik() { return acik; }, set acik(v) { acik = !!v; guncelle(); } };
 }
 
@@ -138,6 +142,7 @@ export const ALAN_PARS = `
 uniform highp sampler3D tAlan;
 uniform vec3 uAlanMin, uAlanInv, uAlanIsik;
 uniform vec4 uAlanK, uZeminG;
+uniform int uAlanN;
 vec4 sfVox(vec3 p, float lod) {
   vec4 c = textureLod(tAlan, (p - uAlanMin) * uAlanInv, lod);
   if (uAlanK.z > 0.5) c *= smoothstep(-0.02, 0.06, dot(p, uClipPlane.xyz) + uClipPlane.w);
@@ -146,12 +151,13 @@ vec4 sfVox(vec3 p, float lod) {
 // ayna yönünde koni: rgb = komşu parçadan gelen ışık, a = ne kadarı örtülü
 vec4 sfKoni(vec3 p, vec3 d, float rough) {
   vec4 acc = vec4(0.0); float v = uAlanK.y, t = v * 1.1;
-  for (int i = 0; i < 5; i++) {
-    float lod = log2(max(1.0, t * (0.42 + 0.75 * rough) / v));
+  for (int i = 0; i < 4; i++) {
+    if (i >= uAlanN || acc.a > 0.96) break;
+    float lod = log2(max(1.0, t * (0.48 + 0.75 * rough) / v));
     vec4 s = sfVox(p + d * t, lod);
     float a = clamp(s.a * (1.15 + lod * 0.95), 0.0, 1.0);
     acc += (1.0 - acc.a) * vec4(s.rgb * (a / max(s.a, 0.004)), a);
-    t *= 1.85;
+    t *= 2.05;
   }
   return acc;
 }
@@ -164,7 +170,7 @@ if (uAlanK.x > 0.001) {
   vec3 p0 = vWorldPosCut + gN * uAlanK.y * 1.15;
   float v = uAlanK.y, kuv = uAlanK.x;
   // yakın + orta mesafe ortam örtülmesi ve komşudan seken renk
-  vec4 y1 = sfVox(p0 + nW * v * 1.1, 1.0), y2 = sfVox(p0 + nW * v * 3.6, 2.1), y3 = sfVox(p0 + nW * v * 8.5, 3.2);
+  vec4 y1 = sfVox(p0 + nW * v * 1.1, 1.0), y2 = sfVox(p0 + nW * v * 3.6, 2.1), y3 = uAlanN > 2 ? sfVox(p0 + nW * v * 8.5, 3.2) : vec4(y2.rgb, y2.a * 0.7);
   float o1 = smoothstep(0.10, 0.75, y1.a), o2 = smoothstep(0.07, 0.62, y2.a), o3 = smoothstep(0.05, 0.50, y3.a);
   float ort = 1.0 - (1.0 - 0.50 * o1) * (1.0 - 0.52 * o2) * (1.0 - 0.45 * o3);
   vec3 seken = (y1.rgb / max(y1.a, 0.02) * o1 + y2.rgb / max(y2.a, 0.02) * o2 + y3.rgb / max(y3.a, 0.02) * o3) / 3.0 * uAlanIsik;
