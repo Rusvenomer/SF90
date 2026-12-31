@@ -1,19 +1,24 @@
-// Motorun tek doğruluk kaynağı. Birim: mm, derece, bar, K. guven: 'resmi' | 'foto' | 'tahmin'
+// Motorun tek doğruluk kaynağı. Birim: mm, derece, bar, K. guven: 'resmi' | 'cizim' | 'foto' | 'tahmin'
+// Yalnız SF90 Stradale (F154 FA). 488/F8 (86,5 x 83) ve XX (FB) değerleri buraya girmez. Her ölçünün kaynağı ve payı: OLCU.
 // Koordinat: Z = krank ekseni (+Z arka/volan, -Z ön), +Y yukarı, +X aracın sağı.
 export const S = {
   BORE: 88, STROKE: 82, R: 41, CR: 9.5, NCYL: 8, REDLINE: 8000, IDLE: 900,          // resmi
-  ROD: 143, PITCH: 104, BANK_OFFSET: 11,                                              // tahmin
+  PITCH: 104,                                                                          // çizim 0004 + 0007 (bkz. OLCU)
+  ROD: 143, BANK_OFFSET: 11,                                                          // tahmin
   MAIN_D: 60, MAIN_W: 24, PIN_D: 50, PIN_W: 44, WEB_W: 18, ROD_W: 21, CW_R: 78,       // tahmin
   WRIST_D: 22, PISTON_CH: 30, PISTON_SKIRT: 20,                                       // tahmin
   DECK: 215, LINER_BOTTOM: 95, BLOCK_Z0: -250, BLOCK_Z1: 250,                         // tahmin
-  HEAD_TOP: 345, HEAD_HALF: 92, COVER_TOP: 395,                                       // tahmin
+  JOINT: 345,                                                                          // kafa-kapak birleşme düzlemi = eksantrik eksenleri (0012: yataklar ikiye bölünür); yüksekliği tahmin
+  STUD_U: 47.5,                                                                       // çizim 0004: kafa saplamaları, silindir araları ve uçlar
+  WELL_R: 21.5,                                                                       // çizim 0012: silindir başına tek merkez kuyu, dış yarıçap
+  // Supap açı ve boyları tahmin; eksantrik eksenleri 0012'den, supaplar onlara uyduruldu.
   // Banka-yerel eksenler: u = dışa (egzoz) pozitif, v = silindir ekseni boyunca krank merkezinden uzaklık, z = dünya z
   VALVE: {
-    I: { d: 34.5, u: -18.5, v: 225, dz: 18.5, tilt: -12, len: 105, stem: 6, lift: 10.0 },
-    E: { d: 29.0, u: 20.5, v: 225, dz: 16.0, tilt: 13, len: 103, stem: 6, lift: 9.0 },
+    I: { d: 34.5, u: -18.5, v: 225, dz: 18.5, tilt: -9, len: 101, stem: 6, lift: 10.0 },
+    E: { d: 29.0, u: 20.5, v: 225, dz: 16.0, tilt: 7, len: 100.5, stem: 6, lift: 9.0 },
   },
-  CAM: { I: { u: -62, v: 348 }, E: { u: 66, v: 345 }, baseR: 15, rollerR: 9, ratio: 1.6 },
-  INJ: { u: -1, tilt: 0 }, PLUG: { u: 10, tilt: 14 },
+  CAM: { I: { u: -57, v: 345 }, E: { u: 51, v: 345 }, baseR: 15, rollerR: 9, ratio: 1.6 },
+  INJ: { u: -1, tilt: 0 }, PLUG: { u: 12, v: 228.5, tilt: 42 },
   PORT_I: { u: -82, v: 262, r: 22 }, PORT_E: { u: 82, v: 255, r: 19 },
   CHAIN_Z0: 250, CHAIN_Z1: 300, FLY_Z0: 305, FLY_Z1: 325, MGU_Z0: 330, MGU_Z1: 410, GEAR_Z0: 410,
   TURBO: { x: 345, y: 40, zComp: 85, zTurb: 185, wheelC: 33, wheelT: 30 },
@@ -38,3 +43,18 @@ export const lerpTable = (t, x) => {
   for (let i = 1; i < t.length; i++) if (x <= t[i][0]) { const [a, b] = [t[i - 1], t[i]]; return b[1] - (b[1] - a[1]) * (b[0] - x) / (b[0] - a[0]); }
   return t[t.length - 1][1];
 };
+// Ölçü sicili: [ad, değer, güven, kaynak ve pay]. Birebir sekmesi bunu listeler. Yeni ölçü eklerken kaynağını buraya yaz.
+export const OLCU = [
+  ['Silindir çapı x strok', '88 x 82 mm', 'resmi', 'Ferrari; hacim 3990 cc bununla tutar'],
+  ['Silindir aralığı', '104 mm', 'cizim', '0004: gömlek yuvası yarıçapının 2,286 katı; 0007: krank stroku 82 alınınca 92-105. Payı ±2'],
+  ['Gömlek dış çapı / yakası', '91 / 102 mm', 'cizim', '0004: gömlek ağzı ile gövdesinin oranından. Payı ±1,5'],
+  ['Kafa saplamaları', '±47,5 mm', 'cizim', '0004: güverte düzlemi doğrultularak okundu. Payı ±1,5'],
+  ['Güverte su yarıkları', '34 x 13 / 34 x 9 mm', 'cizim', '0004: V tarafında 67, egzozda 60 mm dışta. Payı ±2'],
+  ['Eksantrik ekseni, egzoz', '51 mm dışta', 'cizim', '0012: egzoz yatak yuvası. Payı ±4'],
+  ['Eksantrik ekseni, emme', '57 mm içte', 'tahmin', '0012: yuva görünmüyor, kapak kenarından çıkarıldı'],
+  ['Eksantrik yatakları', 'silindir merkezlerinde + arkada 1', 'cizim', '0012'],
+  ['Biyel boyu', '143 mm', 'tahmin', 'Forumda 137 geçiyor; 0008 ikisini ayıracak kadar kesin ölçülemedi'],
+  ['Krank ekseni - güverte', '215 mm', 'tahmin', 'Biyel boyuna bağlı; 137 mm biyel ile 209 olurdu'],
+  ['Kafa yüksekliği', '130 mm', 'tahmin', 'Çizimde ölçülemedi'],
+  ['Buji eğimi', '42° egzoz yanına', 'tahmin', '0021: buji egzoz yanından girer; açı ölçülmedi'],
+];

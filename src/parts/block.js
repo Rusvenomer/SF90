@@ -15,7 +15,7 @@ export function build(ctx) {
   const poly = (pts, z0, z1, o) => G.extrude(pts, z0, z1, o);
   const rrect = (x0, y0, x1, y1, r, n = 5) => { const p = []; [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 1], [x0 + r, y0 + r, 2], [x1 - r, y0 + r, 3]].forEach(([cx, cy, q]) => { for (let i = 0; i <= n; i++) { const a = (q + i / n) * PI / 2; p.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } }); return p; };
   // y boyunca ekstrüzyon: kontur (x,z), y0..y1
-  const slab = (pts, y0, y1, { holes = [], bevel = 0, seg = 20 } = {}) => G.at(poly(pts.map(([x, z]) => [x, -z]), y0, y1, { bevel, seg, holes: holes.map(h => ({ x: h.x, y: -h.z, r: h.r })) }), 0, 0, 0, -PI / 2);
+  const slab = (pts, y0, y1, { holes = [], bevel = 0, seg = 20 } = {}) => G.at(poly(pts.map(([x, z]) => [x, -z]), y0, y1, { bevel, seg, holes: holes.map(h => Array.isArray(h) ? h.map(([x, z]) => [x, -z]) : { x: h.x, y: -h.z, r: h.r }) }), 0, 0, 0, -PI / 2);
   const bolt = (p, n, d = 8) => { const u = V3(...n).normalize(), a = V3(...p); return G.merge([G.bolt(a.clone().addScaledVector(u, d * .15), u, d, { flange: false }), G.cyl(a, a.clone().addScaledVector(u, d * .18), d * 1.12, d * 1.05, 10)]); };
   const tube = (pts, ro, ri = 0, o = {}) => G.pipe(pts, ro, ri, { seg: 24, rad: 12, tension: .35, ...o });
   const yazi = (k, en, p, n, up) => { const b = YAZI[k]; return G.yasla(G.yama(en, en * b[3] / b[2], b, 512, 512, true), p, n, up); };
@@ -54,10 +54,12 @@ export function build(ctx) {
     block(H.alu, slab(wavy(60, 14, 59, 8), 109, 201, { holes: zc.map(z => hu(0, z, 51.6)), seg: 22 }));
     // güverte: silindir, cıvata, su ve yağ delikleri
     const dh = zc.map(z => hu(0, z, 48));
-    for (const z of waist) dh.push(hu(-60, z, 6.5), hu(62, z, 6.5));
-    for (const z of zc) for (const d of [-31, 31]) dh.push(hu(-45, z + d, 4), hu(46, z + d, 4));
-    for (const z of waist.slice(1, 4)) dh.push(hu(-22, z, 3.5), hu(22, z, 3.5), hu(52, z, 4.5));
-    const deck = [[o * -70, -250], [o * 78, -250], [o * 78, 250], [o * -70, 250]];
+    for (const z of waist) dh.push(hu(-S.STUD_U, z, 6.5), hu(S.STUD_U, z, 6.5));
+    const yarik = (u, z, w, h) => { const r = h / 2, e = w / 2 - r; return Array.from({ length: 14 }, (_, i) => { const a = (i < 7 ? i / 6 : 1 + (i - 7) / 6) * PI; return [o * (u + r * Math.cos(a)), z + (i < 7 ? e : -e) + r * Math.sin(a)]; }); };
+    for (const z of zc) { dh.push(yarik(-67, z, 34, 13), yarik(60, z, 34, 9)); for (const d of [-26, 26]) dh.push(hu(-52.5, z + d, 1.8)); }
+    for (const z of waist.slice(1, 4)) for (const d of [-13, 13]) dh.push(hu(66, z + d, 7));
+    // çizim 0004: V kenarı düz ve 88 mm'de, egzoz kenarı silindir aralarında 85, hizalarında 73 mm (dalgalı)
+    const deck = [[o * -88, -250]]; for (let i = 0; i <= 50; i++) { const z = -250 + i * 10, a = Math.cos((z - zc[0]) / S.PITCH * PI * 2); deck.push([o * (79 - 5.5 * a), z]); } deck.push([o * -88, 250]);
     block(H.alu, slab(deck, 201, 213.5, { holes: dh, seg: 20 }));
     block(H.aluMach, slab(deck, 213.5, 215, { holes: dh, seg: 20 }));
     // ön/arka alın flanşları
