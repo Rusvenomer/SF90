@@ -56,8 +56,12 @@ export const OLCU = [
   ['Kapak sırtları, birleşme düzleminden', '34 / 43 mm', 'cizim', '0012: egzoz / emme sırtı, kapağa oturtulan kameradan. Payı ±5'],
   ['Pompa kulesi', '100 mm yüksek, 2. ile 3. silindir arasında', 'cizim', '0012 ve 0027. Payı ±8; delik ve et kalınlığı tahmin'],
   ['Kapağın arka flanşı', '224 mm geniş, 90 mm yüksek', 'cizim', '0012: yarım daire dış hat. Payı ±10'],
+  ['Bobin ayakları', '70 mm aralık; silindirden 2 ve 52 mm yana', 'cizim', '0030: sol bankada takılı duran bobinler, silindir aralığına göre; 0021 ile aynı çıktı. Payı ±5'],
+  ['Bobin gövdesi', '43 x 61 x 28 mm', 'cizim', '0021 ve 0030. Payı ±4; kapaktan yüksekliği kestirim'],
+  ['Yakıt rayı', 'çap 23, boy 367 mm, 6 ayak', 'cizim', '0022: silindir aralığına oranla. Payı ±2 / ±8'],
+  ['Rayın birleşme düzleminden yüksekliği', '90 mm; ayak bosları 68 mm', 'cizim', '0021, 0022 ve 0030 yalnız bu yükseklikte birbirini tutuyor. Payı ±8'],
   ['Biyel boyu', '143 mm', 'tahmin', 'Forumda 137 geçiyor; 0008 ikisini ayıracak kadar kesin ölçülemedi'],
   ['Krank ekseni - güverte', '215 mm', 'tahmin', 'Biyel boyuna bağlı; 137 mm biyel ile 209 olurdu'],
   ['Kafa yüksekliği', '130 mm', 'tahmin', 'Çizimde ölçülemedi'],
-  ['Buji eğimi', '42° egzoz yanına', 'tahmin', '0021: buji egzoz yanından girer; açı ölçülmedi'],
+  ['Buji eğimi', '42° egzoz yanına', 'tahmin', '0021: buji egzoz yanından girer. Buji ekseni ile bobin cıvataları arası çizimde 34° ölçüldü (payı ±3); kafa içi buna göre henüz düzeltilmedi'],
 ];

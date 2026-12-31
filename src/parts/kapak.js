@@ -12,7 +12,7 @@ export function kapakYap({ THREE, S, K, G }) {
   const sm = (a, b, k) => { const d = Math.abs(a - b), m = a > b ? a : b; return d < k ? m + (k - d) * (k - d) / (4 * k) : m; };
   const st = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const yak = z => z < -104 ? 0 : z < 0 ? 1 : z < 104 ? 2 : 3;
-  const uE = z => 92.5 - 5 * Math.cos((z - 52) / 104 * TAU + Math.PI) * st(z, -215, -190) * (1 - st(z, 190, 215)) + 28 * st(z, 204, 238) - (z < -232 ? (z + 232) * (z + 232) * .03 : 0);   // egzoz kenarı: silindirde içeride, arada dışarıda
+  const uE = z => 95 + 2.5 * Math.cos((z - 52) / 104 * TAU + Math.PI) * st(z, -215, -190) * (1 - st(z, 190, 215)) + 28 * st(z, 204, 238) - (z < -232 ? (z + 232) * (z + 232) * .03 : 0);   // egzoz kenarı: silindirde içeride, arada dışarıda
   const uV = z => -96 + 3.5 * Math.cos((z - 52) / 104 * TAU + Math.PI) - 6 * st(z, 215, 240);
   const sirt = (u, uc, R, h0) => { const d = Math.abs(u - uc) / R; return R <= 0 ? -30 : h0 + R * (d < .9 ? Math.sqrt(1 - d * d) : .436 - 2.3 * (d - .9)); };
   // yarıçaplar banka boyunca: yatak kuşağı (dar) - kam odası (geniş) - silindir arası (derin cep)
@@ -25,12 +25,13 @@ export function kapakYap({ THREE, S, K, G }) {
   function boslar(b) {
     const s = b ? 1 : -1, L = [];
     C.forEach((c, i) => {
-      L.push([c - 4 * s, 32, 39, 6.6, 1], [c, -28, 41, 6.6, 1], [c, 77, 29, 7.6, 1], [c - 27 * s, 21, 46, 7.2, 0], [c + 11 * s, 34, 35, 6, 0]);
-      if (i < 3) L.push([c + (b ? 31 : 70), 80, 42, 7.4, 0]);
+      L.push([c - 4 * s, 28.5, 39, 6.6, 1], [c, -28, 41, 6.6, 1], [c, 77, 29, 7.6, 1]);
+      L.push([c - 2 * s, 44, 42, 7.2, 0], [c + 52 * s, 88, 35, 7.4, 0]);                                            // bobinin iki ayağı (0021, 0030; kapak-ustu.js)
+      if (b ? i > 0 : i < 3) L.push([c - 47 * s, 19.5, 46, 7.2, 0, 68]); if (b ? i < 3 : i > 0) L.push([c + 22 * s, -25, 46, 7.2, 0, 68]);   // yakıt rayının altı ayağı: uzun boslar, tepe h 68 (0021, 0022, 0030 birlikte)
       if (i !== 1 && i !== 3) L.push([c + 27, -43, 42, 7, 0]);
       if (i % 2 === 0) L.push([c + 38, -68, 38, 6.6, 0]);
     });
-    for (const [z, u] of KAPAK.CIVATA_E.slice(1, 4)) L.push([z, u, 24, 7.2, 1]);
+    for (const z of b ? [-91, -14, 90] : [-117, -13, 91]) L.push([z, 92, 24, 7.2, 1]);   // CIVATA_E'nin orta üçü; bobin ayağının yanına 3-19 mm kaydırıldı
     for (const [z, u] of KAPAK.CIVATA_V.slice(1)) L.push([z, u, Math.abs(z) < 60 && z < 0 || z > 150 ? 48 : 24, 6.8, Math.abs(z) < 60 && z < 0 || z > 150 ? 0 : 1]);
     L.push([-236, -90, 34, 8.2, 1], [-226, 74, 29, 8.2, 1], [-222, -14, 38, 7, 1], [-236, 28, 38, 7, 1], [203, -30, 41, 6, 1], [200, 6, 36, 6, 1]);
     const f = alan(b, 0, true); for (const q of L) q[2] = Math.max(q[2], f(q[0], q[1]) + 4);          // hiçbir bos kabuğa gömülmesin
@@ -140,7 +141,7 @@ export function kapakYap({ THREE, S, K, G }) {
     const cizgi = dis.cevre.flat().map(p => [p[0], p[2]]), hat = cizgi.filter((p, i) => { const q = cizgi[(i + 1) % cizgi.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > .6; }).filter((p, i, l) => i % 3 === 0 || Math.abs(p[1]) > 225);
     const yer = (g, o, d) => G.yon(g, o, d);
     // dökümden yükselen bos: tepesi frezeli, ortası diş çekilmiş delik ya da cıvata
-    for (const [z, u, h, r, c] of boslar(b)) { const p = W(z, u, 0), n = 12;
+    for (const [z, u, h1, r, c, uz] of boslar(b)) { const p = W(z, u, 0), n = 12, h = uz || h1; if (uz) red.push(G.at(G.lathe([[r + 1.6, h1 - 17], [r + .5, h1 - 2], [r, h - 16]], n), p[0], J, p[2]));
       red.push(G.at(G.lathe(c ? [[r + .9, h - 17], [r, h - 1], [r - .8, h], [0, h]] : [[r + .9, h - 17], [r, h - 1], [r - .8, h], [3.1, h], [3.1, h - 7], [0, h - 7]], n), p[0], J, p[2]));
       if (c) { pul.push(G.at(G.cyl([0, h - .1, 0], [0, h + .7, 0], r - .5, r - .5, 16), p[0], J, p[2])); bolts.push(G.bolt([p[0], J + h + .7, p[2]], [0, 1, 0], 5.6, { h: 5 })); }
       else koyu.push(G.at(new THREE.CircleGeometry(3.05, 10).rotateX(-Math.PI / 2), p[0], J + h - 6.8, p[2])); }
