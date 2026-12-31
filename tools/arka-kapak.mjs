@@ -1,4 +1,4 @@
-// Arka kapak (zincir kapağı + volan yuvası): node tools/arka-kapak.mjs --mo=<meshoptimizer/index.js> [--h=1] [--hedef=26500]
+// Arka kapak (zincir kapağı + volan yuvası): node tools/arka-kapak.mjs --mo=<meshoptimizer/index.js> [--h=1] [--hedef=24500]
 // Kaynak: parça çizimi 0006 (dış yüz) ve 0007 (iç yüz). İki çizimin kamerası ayrı çözüldü, krank stroku 82 mm ile ölçeklendi; cıvata yerleri iki çizimde 1-3 mm içinde aynı.
 // Çizim koordinatı: x aracın sağı, y yukarı, krank ekseni 0,0; derinlik q, volan flanşı q=0, blok yüzü q=-53. Modelde flanş z=318.
 // Modeldeki zincir takımı gerçeğinden kalın (tahmin), bu yüzden kapağın blok tarafı 15 mm uzatıldı: blok yüzü z=250.
@@ -28,14 +28,14 @@ export const CIV = { sag: [[198, 334, -27], [146, 318, -22], [108, 277, -22], [6
 const flc = (s, g, t0, t1, n) => Array.from({ length: n + 1 }, (_, i) => B(s, ...FL(t0 + (t1 - t0) * i / n, g)));   // kırmızı flanşın hattı, dünya
 const dis = [...[[170, 111], [190, 117], [249, 143]].map(W), B(1, 119, 334), ...flc(1, 2.3, .01, .93, 24), ...[[146, 318], [108, 277], [66, 242], [29, 231], [-31, 234], [-75, 248], [-118, 286], [-170, 310]].map(W), ...flc(-1, 2.3, .93, .01, 24), B(-1, 119, 334), ...[[-264, 140], [-194, 129], [-179, 115], [-150, 40], [-120, -70], [-95, -104], [95, -104], [150, -40], [165, 60]].map(W)];
 a.ekle(cok(dis, { z0: J, zt: J + 11, r: 3.5, e: 1.6, t: .05 }), 0);
-a.ekle(cok(dis, { z0: J, zt: J + 21, r: -5, e: 5, t: .22 }), 5);
+a.ekle(cok(dis, { z0: J, zt: J + 15, r: -5, e: 4, t: .22 }), 5);
 // --- zincir muhafazası: her bankada, modelin zincir ve raylarının dışından geçen gövde ---
 const muh = s => [...[[-50, 92], [-62, 170], [-88, 225], [-114, 285], [-124, 330], [-115, 366]].map(([u, v]) => B(s, u, v)), ...flc(s, 9, .86, .05, 18), ...[[110, 322], [92, 262], [70, 190], [60, 150], [58, 92]].map(([u, v]) => B(s, u, v))];
 // gövdenin tepesi: web düz (z -25); kubbelerin dış yanında kubbe eteğinden cıvatalara doğru eğimle iner (0006)
-const tepe = s => (x, y) => { const u = (s * x - y) * r2, v = (s * x + y) * r2, uc = Math.max(S.CAM.I.u, Math.min(S.CAM.E.u, u)), dh = Math.max(0, Math.hypot(u - uc, v - S.CAM.I.v) - 47), z0 = z(-25), z1 = Math.max(J + 14, z(s > 0 ? 12.5 : 3.5) - 25 - 1.05 * dh); return z0 + (z1 - z0) * ss(-8, 26, v - S.CAM.I.v); };
+const tepe = s => (x, y) => { const u = (s * x - y) * r2, v = (s * x + y) * r2, uc = Math.max(S.CAM.I.u, Math.min(S.CAM.E.u, u)), dh = Math.max(0, Math.hypot(u - uc, v - S.CAM.I.v) - 47), z0 = z(-25), z1 = Math.max(J + 13, z(s > 0 ? 12.5 : 3.5) - 25 - .5 * dh - .032 * dh * dh); return z0 + (z1 - z0) * ss(-8, 26, v - S.CAM.I.v); };
 for (const s of [1, -1]) { a.ekle(cok(muh(s), { z0: J, zt: tepe(s), e: 5, t: .13 }), 7); a.ekle(sil(...B(s, S.CAM.I.u, S.CAM.I.v), 56, { z0: J, zt: tepe(s), e: 4, t: .05 }), 6); }
 // gergi gövdeleri kapağın kenarına denk geliyor (modelin zinciri tahmin): buralarda kapak dışarı şişer, içi oyulur
-const GER = [[234, 115, 13.5, 291, 295.5, 18], [-111, 235, 13, 278.5, 285, 17], [-24, 107, 13, 291.5, 296, 16.5], [-280, 147, 6.5, 276, 0, 0]];
+const GER = [[234, 115, 13.5, 291, 295.5, 18], [-111, 235, 13, 278.5, 285, 17], [-24, 107, 13, 291.5, 296, 16.5], [-280, 147, 6.5, 276, 0, 0], [-139, 69, 7, 288.6, 0, 0], [-45, -15, 6.5, 288.2, 0, 0]];
 for (const [x, y, , , zt, r] of GER) if (r) a.ekle(sil(x, y, r, { z0: J, zt, e: 3, t: .06 }), 8);
 a.ekle(cok([[-150, 40], [-150, 120], [-90, 165], [90, 165], [150, 120], [150, 40], [120, -60], [80, -104], [-80, -104], [-120, -60]], { z0: J, zt: z(-28), r: 0, e: 2 }), 4);
 
@@ -120,4 +120,4 @@ ic.cikar(cok(KUL, { z0: J + 9.5, zt: F + 20, r: 5, e: 2.5, t: 0 }), 2);
 a.birlestir(ic, (f, c, zz) => { const d = Math.max(c - ET, J - zz), h = Math.max(2 - Math.abs(f - d), 0) / 2, m = Math.min(f, d) - h * h * .5; return Math.max(m, -c, J - zz); }); // yumuşak birleşmeler blok yüzünün önüne taşmasın: orası düz
 kubbeKes();
 a.cikar(sil(0, 0, 51, { z0: J - 20, zt: F + 20, e: .5, t: 0 }), 1);
-await yaz(a.yuzey(), { hedef: +(arg.hedef ?? 26500), hata: +(arg.hata ?? .5), kaba: +(arg.kaba ?? 1.4), dosya: new URL('../src/parts/veri/arka-kapak.js', import.meta.url).pathname, ad: 'arka-kapak', mo: arg.mo, ek: { civata: ince.filter(c => c[4]).map(c => c.slice(0, 4).map(v => +v.toFixed(1))), taban: taban.map(([x, y, r]) => [x, y, TZ, r]), ic: [...ince.filter(c => !c[4]).map(c => c.slice(0, 4).map(v => +v.toFixed(1))), [8, 199, z(-17), 8], [46, 238, z(-22), 9.5]], yuva: YUVA.map(p => [...p, z(-22)]), delik: DELIK, rekor: [RK[0], RK[1], z(-5)] }, not: 'Kaynak: çizim 0006 ve 0007.' });
+await yaz(a.yuzey(), { hedef: +(arg.hedef ?? 24500), hata: +(arg.hata ?? .5), kaba: +(arg.kaba ?? 1.4), dosya: new URL('../src/parts/veri/arka-kapak.js', import.meta.url).pathname, ad: 'arka-kapak', mo: arg.mo, ek: { civata: ince.filter(c => c[4]).map(c => c.slice(0, 4).map(v => +v.toFixed(1))), taban: taban.map(([x, y, r]) => [x, y, TZ, r]), ic: [...ince.filter(c => !c[4]).map(c => c.slice(0, 4).map(v => +v.toFixed(1))), [8, 199, z(-17), 8], [46, 238, z(-22), 9.5]], yuva: YUVA.map(p => [...p, z(-22)]), delik: DELIK, rekor: [RK[0], RK[1], z(-5)] }, not: 'Kaynak: çizim 0006 ve 0007.' });

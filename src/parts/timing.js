@@ -140,9 +140,10 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
     const dok = [al(ham)], isl = [al(frz, true)], lst = [], cel = [];
     // fazlayıcı kubbelerinin tepeleri (profil üreticideki `don` ile aynı, köşeleri yuvarlatılmış); etekleri dökümün yuvasına 2 mm gömülür
     for (const b of [0, 1]) for (const k of ['I', 'E']) { const C = F + (b ? 3.5 : 12.5), [x, y] = toW(b, ...camLocal(b, k));
-      dok.push(torna(x, y, [[45.3, C - 18], [45.6, C - 15.7], [45.3, C - 15.2], [43, C - 13.4], [38, C - 12.2], [27, C - 10.6], [23.4, C - 9.6], [21.3, C - 7.4], [19.4, C - 2.6], [18, C - .7], [16, C], [0, C]], 40)); }
+      dok.push(torna(x, y, [[45.3, C - 18], [45.6, C - 15.7], [45.3, C - 15.2], [43, C - 13.4], [38, C - 12.2], [27, C - 10.6], [23.4, C - 9.6], [21.3, C - 7.4], [19.4, C - 2.6], [18, C - .7], [16, C], [0, C]], 40), torna(x, y, [[0, C - 4.6], [14.3, C - 4.6], [16.4, C - 14.8], [20, C - 16.2], [45.3, C - 18]], 20)); }   // ikincisi iç yüz: kesitte dolu görünsün
     // delik ağızları: dökümün seyrek üçgenleri küçük deliği köşeli bırakır; frezeli yüz ve delik cidarı torna halkasıyla yuvarlak
     for (const [x, y, z, r] of KP.ic) isl.push(torna(x, y, [[r - .7, z - .6], [r - .7, z + .12], [3.9, z + .12], [3.9, z - 8.5]], 16));
+    for (const [x, y, r] of KP.delik.slice(0, 3)) isl.push(torna(x, y, [[r + 2.6, F - .4], [r + 2.6, F + .1], [r - .4, F + .1], [r - .4, F - 14]], 16));
     for (const [x, y, z] of KP.yuva) isl.push(torna(x, y, [[13.8, F - .4], [13.8, F + .1], [12.4, F + .1], [12.4, z - .2]], 28));
     // çevre vidaları (0006/3, M8 x 30; pompa yanındaki uzun 0006/7 aynı baş) ve yuva tabanı
     for (const [x, y, z, r] of KP.civata) cel.push(vida(x, y, z, (r || 10) < 9 ? 6.2 : 8));
