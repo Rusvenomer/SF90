@@ -1,7 +1,10 @@
 // Görünüş, kamera, katmanlar, parça listesi, parça bilgisi ve seçme.
 import { $, $$, el, text } from './dom.js';
-const GUVEN = { resmi: 'Yayınlanmış veri', foto: 'Fotoğraftan', tahmin: 'Kestirim' };
+import { OLCU } from '../spec.js';
+const GUVEN = { resmi: 'Yayınlanmış veri', cizim: 'Parça çiziminden', foto: 'Fotoğraftan', tahmin: 'Kestirim' };
 export function initView(app, fx, audio) {
+  // Birebir sekmesi: ölçü sicili (spec.js OLCU)
+  for (const [ad, deger, g, kaynak] of OLCU) { const li = document.createElement('li'), b = document.createElement('b'); text(b, `${ad}: ${deger}`); li.append(b, ` (${GUVEN[g].toLocaleLowerCase('tr')}). ${kaynak}`); $('#olculer').append(li); }
   // görünüş kipi
   const flow = $('#flow');
   const syncMode = () => { for (const b of $$('#modes button')) b.setAttribute('aria-pressed', b.dataset.mode === app.mode); $('#cutbox').hidden = app.mode !== 'kesit'; fx.setFlow(null); flow.checked = fx.flowOn; };
