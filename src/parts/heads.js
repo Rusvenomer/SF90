@@ -1,3 +1,4 @@
+import { kapakYap } from './kapak.js';
 // Silindir kafaları, supap mekanizması, eksantrikler, külbütör kapakları, yakıt ve ateşleme (F154 FA, DOHC 32 supap).
 // Banka-yerel eksenler: x = out*u, y = v (silindir ekseni), z = dünya z. Ölçüler mm.
 export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
@@ -58,7 +59,7 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
   const yatakZ = b => { const z = CYL.filter(c => c.bank === b).map(c => c.z); return [...z, z[3] + 57]; }, YW = 6.6, J = S.JOINT;
 
   // ---------- kafa dökümü ----------
-  let headGeo0 = null, coverShell0 = null;
+  let headGeo0 = null;
   function headGeo(b) {
     if (b === 1 && headGeo0) return headGeo0.clone().rotateY(Math.PI);
     const out = K.out(b), X = u => out * u, cz = CYL.filter(c => c.bank === b).map(c => c.z), T = trains[b];
@@ -145,39 +146,7 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
     return [mesh(G.boxUV(G.merge(cast)), M.h.alu), mesh(G.merge(mach), M.h.aluMach), mesh(G.merge(iron), M.h.celik), mesh(G.merge(blk), M.h.plastic)];
   }
 
-  // ---------- külbütör kapağı ----------
-  function coverGeo(b) {
-    const out = K.out(b), X = u => out * u, cz = CYL.filter(c => c.bank === b).map(c => c.z);
-    let shell;
-    if (b === 1 && coverShell0) {
-      shell = coverShell0.clone().rotateY(Math.PI);
-    } else {
-      const M2 = l => l.map(([u, v]) => [X(u), v]);
-      const outer = ext(M2([[-93, 345], [93, 345], [93, 353], [89, 357], [88, 376], [82, 389], [69, 391], [60, 381.5], [-30, 381.5], [-40, 391], [-80, 392], [-88, 378], [-89, 357], [-93, 353]]), -245, 245, { bevel: 4 });
-      const inner = ext(M2([[-86, 335], [86, 335], [84.5, 375], [79.5, 385], [70, 386.5], [61, 377], [-31, 377], [-41, 386.5], [-78, 387.5], [-84, 376]]), -239, 239, { bevel: 2 });
-      const holes = [];
-      for (const z of cz) holes.push(G.cyl([X(S.INJ.u), 365, z], [X(S.INJ.u), 400, z], 12.5));
-      for (const [k, v] of [['I', S.CAM.I], ['E', S.CAM.E]]) for (const e of [-1, 1]) holes.push(G.cyl([X(v.u), v.v, e * 225], [X(v.u), v.v, e * 260], 17.6));
-      shell = G.sub(G.sub(outer, inner), G.merge(holes));
-      if (b === 0) coverShell0 = shell;
-    }
-    const add = [shell];
-    for (const [u, v, len] of [[-52, 391.8, 420], [-66, 392.2, 440], [-78, 392, 420], [75, 390.4, 430]]) add.push(G.at(G.rbox(5, 4.4, len, 2, 1), X(u), v, 0));
-    const zr = [cz[0] - 52, ...cz.map(z => z + 52)];
-    for (const z of zr) { add.push(G.at(G.rbox(86, 4.6, 7, 2, 1), X(14), 382, z), G.at(G.rbox(3.6, 4, 40, 1.6, 1), X(30), 382, z + (z > cz[3] ? -20 : 20)));
-      for (const sd of [-1, 1]) add.push(G.cyl([X(sd * 90), 345, z], [X(sd * 90), 358, z], 7.5, 6.8, 16)); }
-    for (const z of cz) { add.push(G.ring([X(S.INJ.u), 380.5, z], [X(S.INJ.u), 386, z], 17, 12.5, 36));
-      for (const s of [-1, 1]) add.push(G.at(G.rbox(28, 3.4, 4, 1.5, 1), X(-60), 391.2, z + s * 21, 0, 0, out * .02)); }
-    const bolts = [], isl = [], conta = [];
-    for (const z of zr) for (const sd of [-1, 1]) { isl.push(G.cyl([X(sd * 90), 357.8, z], [X(sd * 90), 358.5, z], 6.7, 6.7, 18)); bolts.push(G.bolt([X(sd * 90), 358.5, z], [0, 1, 0], 6.2)); }
-    for (const e of [-1, 1]) for (const [u, v] of [[-34, 383.4], [44, 381.5]]) { add.push(G.bos([X(u), v - 3, e * 232], [X(u), v + 3.5, e * 232], 8.5, 7.6, 3)); isl.push(G.cyl([X(u), v + 3.4, e * 232], [X(u), v + 4, e * 232], 6.9, 6.9, 18)); bolts.push(G.bolt([X(u), v + 4, e * 232], [0, 1, 0], 6)); }
-    // boyadan sonra frezelenmiş çıplak alüminyum nervür sırtları
-    for (const [u, v, len] of [[-52, 394, 416], [-66, 394.4, 436], [-78, 394.2, 416], [75, 392.6, 426]]) isl.push(G.at(G.rbox(3.3, .9, len, .35, 1), X(u), v, 0));
-    // kapak contası: kafa ile kapak arasından taşan siyah lastik hat
-    for (const sd of [-1, 1]) conta.push(G.at(new THREE.BoxGeometry(1.4, 2.2, 488), X(sd * 92.6), 345, 0), G.at(new THREE.BoxGeometry(184, 2.2, 1.4), 0, 345, sd * 244.6));
-    for (const z of cz) conta.push(G.ring([X(S.INJ.u), 374.6, z], [X(S.INJ.u), 377, z], 12.7, 4.7, 28), G.ring([X(S.INJ.u), 376.6, z], [X(S.INJ.u), 378.6, z], 12.7, 10.6, 28)); // enjektör kuyusu toz contası
-    return { red: G.boxUV(G.merge(add)), bolts: G.merge(bolts), isl: G.merge(isl), conta: G.merge(conta) };
-  }
+  const kapak = kapakYap({ THREE, S, K, G });
 
   // ---------- hareketli supap parçaları ----------
   function valveGeo(kind) {
@@ -204,12 +173,11 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
   // ---------- eksantrik mili ----------
   function camGeo(t) {
     const cyl = CYL.filter(c => c.bank === t.b), l = [], zr = yatakZ(t.b);
-    const zmin = t.kind === 'I' ? -276 : -238;
+    const kz = t.b ? -12 + S.BANK_OFFSET : -3 - S.BANK_OFFSET;
     l.push(G.ring([0, 0, -238], [0, 0, 250], 11.5, 6.5, 20));
-    if (t.kind === 'I') {                   // ön uç: yüksek basınç pompasının üçlü kamı
-      l.push(G.ring([0, 0, zmin], [0, 0, -237], 8, 3.5, 24));
-      const tri = []; for (let i = 0; i < 90; i++) { const a = i / 90 * Math.PI * 2, r = 11 + 1.4 * Math.cos(3 * a); tri.push([Math.cos(a) * r, Math.sin(a) * r]); }
-      l.push(ext(tri, -272, -258, { bevel: 1, holes: [{ x: 0, y: 0, r: 7.5 }] }));
+    if (t.kind === 'I') {                   // yüksek basınç pompasının üçlü kamı: kulenin altında, 2. ile 3. silindir arasında (yeri 0012)
+      const tri = []; for (let i = 0; i < 90; i++) { const a = i / 90 * Math.PI * 2, r = 16 + 1.4 * Math.cos(3 * a); tri.push([Math.cos(a) * r, Math.sin(a) * r]); }
+      l.push(ext(tri, kz - 7, kz + 7, { bevel: 1, holes: [{ x: 0, y: 0, r: 10.5 }] }));
     }
     for (const z of zr) l.push(G.ring([0, 0, z - YW - .8], [0, 0, z + YW + .8], 16, 10, 24));
     l.push(G.ring([0, 0, 238], [0, 0, 250], 17, 6.5, 36));
@@ -217,17 +185,14 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
       const a = K.lobeAngle(c, t.kind, t.contact), ca = Math.cos(a), sa = Math.sin(a);
       const pts = t.prof.filter((_, i) => i % 6 === 0).map(([x, y]) => [x * ca - y * sa, x * sa + y * ca]);
       for (const s of [-1, 1]) l.push(ext(pts, c.z + s * t.dz - CW / 2, c.z + s * t.dz + CW / 2, { holes: [{ x: 0, y: 0, r: 10.5 }], seg: 10 }));
-      l.push(G.cyl([0, 0, c.z + 47], [0, 0, c.z + 57], 12.6, 12.6, 6));   // altı köşe tutma yüzeyi: silindirlerin arasında
+      if (t.kind === 'E' || c.i % 4 !== 1) l.push(G.cyl([0, 0, c.z + 47], [0, 0, c.z + 57], 12.6, 12.6, 6));   // altı köşe tutma yüzeyi: silindirlerin arasında
     }
     return G.merge(l);
   }
-  function capGeo(t) {
-    const cyl = CYL.filter(c => c.bank === t.b), [x, y] = t.cam, caps = [], bolts = [];
-    const pts = [[-22, 0], [-16.4, 0]]; for (let i = 1; i < 16; i++) { const a = Math.PI - i / 16 * Math.PI; pts.push([Math.cos(a) * 16.4, Math.sin(a) * 16.4]); }
-    pts.push([16.4, 0], [22, 0], [22, 9], [17, 11], [13, 18], [6, 21.5], [-6, 21.5], [-13, 18], [-17, 11], [-22, 9]);
-    for (const z of yatakZ(t.b)) { caps.push(ext(pts.map(([a, b]) => [x + a, y + b]), z - YW, z + YW), G.at(G.rbox(5, 3, 11, 1), x, y + 22.3, z));
-      for (const s of [-1, 1]) bolts.push(G.bolt([x + s * 19.3, y + 9.6, z], [0, 1, 0], 4.6, { h: 4, flange: false })); }
-    return { caps: G.boxUV(G.merge(caps)), bolts: G.merge(bolts) };
+  function capGeo(t) {                    // üst eksantrik yatağı: kapağın iç perdesi (ayrı kep yok, çizim 0012)
+    const [x, y] = t.cam, R = t.kind === 'I' ? 33 : 24.5, pts = [[-R + 3, 0], [-16.4, 0]]; for (let i = 1; i < 16; i++) { const a = Math.PI - i / 16 * Math.PI; pts.push([Math.cos(a) * 16.4, Math.sin(a) * 16.4]); }
+    pts.push([16.4, 0], [R - 3, 0]); for (let i = 1; i < 12; i++) { const a = .1 + i / 12 * (Math.PI - .2); pts.push([Math.cos(a) * R, 2 + Math.sin(a) * R]); }
+    return G.boxUV(G.merge(yatakZ(t.b).map(z => ext(pts.map(([a, b]) => [x + a, y + b]), z - YW, z + YW))));
   }
 
   // ---------- montaj ----------
@@ -240,10 +205,11 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
     const out = K.out(b), X = u => out * u, cyl = CYL.filter(c => c.bank === b), T = trains[b];
 
     add(bank, 'kafa', 'Silindir kafası', 'kafa', 'Alüminyum alaşım döküm: pentroof yanma odaları, Y biçimli emme/egzoz portları ve su ceketi. Emme V tarafında, egzoz dışta.', 'tahmin', [0, 80, 0], mesh(headGeo(b), M.h.alu), ...endDetails(b));
-    const cv = coverGeo(b);
+    const cv = kapak(b), yk = [capGeo(T.I), capGeo(T.E)];
     // enjektör kuyuları dar ama içi görünür: iç yüz ayıklayıcısı ağızlarını açık saysın
     for (const c of cyl) for (let v = 335; v < 405; v += 6) for (const [p, q] of [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8]]) { const r = K.bankRot(b), x = X(S.INJ.u) + p; (app.kuyu ??= []).push([x * Math.cos(r) - v * Math.sin(r), x * Math.sin(r) + v * Math.cos(r), c.z + q]); }
-    add(bank, 'kulbutor-kapagi', 'Külbütör kapağı', 'kafa', 'Kırmızı krinkıl boyalı kapak; bobin ve enjektör kuyuları ortada. Ferrari’nin kırmızı kapak geleneği.', 'foto', [0, 330, 0], mesh(cv.red, M.h.red), mesh(cv.bolts, M.h.celik), mesh(cv.isl, M.h.aluMach), mesh(cv.conta, M.h.rubber));
+    add(bank, 'kulbutor-kapagi', 'Külbütör kapağı', 'kafa', 'Kafanın üst yarısı olan kalın döküm: iki eksantrik sırtı, silindir merkezlerinde açık enjektör kovanları, aralarda derin cepler ve yüksek basınç pompasının kulesi. Üst eksantrik yatakları kapağın içindedir. Biçim ve cıvata yerleri parça çizimi 0012 ve 0027’den, kırmızı renk gerçek fotoğraftan. Yükseklikler çizimden okundu (±5 mm); iç yüz ve döküm yarıçapları kestirim.', 'cizim', [0, 330, 0],
+      mesh(cv.red, M.h.red), mesh(cv.bolts, M.h.celik), mesh(cv.pul, M.h.aluMach), mesh(cv.koyu, M.h.plastic), mesh(cv.conta, M.h.rubber), mesh(G.merge(yk), M.h.aluMach));
 
     // supap yuvaları, kılavuzlar, yay altlıkları, hidrolik iticiler
     const seats = [], guides = [], hla = [];
@@ -265,15 +231,13 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
       const t = T[k], g = new THREE.Group(); g.position.set(t.cam[0], t.cam[1], 0); const spin = new THREE.Group(); spin.add(mesh(camGeo(t), M.steel)); g.add(spin); cams[k] = spin;
       bank.add(reg(g, { id: k === 'I' ? 'eksantrik-emme' : 'eksantrik-egzoz', ad: (k === 'I' ? 'Emme' : 'Egzoz') + ' eksantrik mili', layer: 'zamanlama', bilgi: 'İçi boş mil, krankın yarı hızında döner; fazlayıcı ile zamanlaması sürekli değiştirilir.', guven: 'tahmin', patla: [0, 230, 0] }));
     }
-    const ci = capGeo(T.I), ce = capGeo(T.E);
-    add(bank, 'yatak-kapagi', 'Eksantrik yatak kapakları', 'zamanlama', 'Her eksantrik beş yatakta taşınır; kapaklar ikişer cıvatayla kafaya bağlanır.', 'tahmin', [0, 270, 0], mesh(G.merge([ci.caps, ce.caps]), M.h.aluMach), mesh(G.merge([ci.bolts, ce.bolts]), M.h.celik));
 
     // ---------- enjektör, buji, bobin ----------
     const inj = [], injBlk = [], seal = [], plug = [], cer = [], boot = [], coil = [], coilPin = [], coilPul = [];
     for (const c of cyl) {
       const x = X(S.INJ.u), z = c.z;
       inj.push(G.at(G.lathe([[0, 227.5], [2.6, 227.5], [3.6, 229], [3.6, 250], [4.2, 251], [4.2, 256], [7.4, 258], [7.4, 296], [6, 298], [6, 312], [8.2, 314], [8.2, 338], [0, 338]], 20), x, 0, z), G.at(G.lathe([[0, 368], [8, 368], [8, 373], [5, 375], [5, 392], [6.5, 393], [6.5, 397], [0, 397]], 20), x, 0, z));
-      injBlk.push(G.at(G.lathe([[0, 338], [10.6, 338], [11, 341], [11, 364], [9, 368], [0, 368]], 20), x, 0, z), G.at(G.rbox(16, 11, 11, 2), x + out * 11, 372, z), G.at(G.rbox(9, 13, 13, 2), x + out * 22, 372, z));
+      injBlk.push(G.at(G.lathe([[0, 338], [10.6, 338], [11, 341], [11, 364], [9, 368], [0, 368]], 20), x, 0, z), G.at(G.rbox(16, 9, 11, 2), x + out * 11, 388, z), G.at(G.rbox(9, 11, 13, 2), x + out * 21, 388, z));
       seal.push(G.at(G.lathe([[3.6, 244], [4.4, 244], [4.4, 247], [3.6, 247]], 20, true), x, 0, z), G.at(G.lathe([[7.4, 262], [8.4, 262], [8.4, 265], [7.4, 265]], 20, true), x, 0, z));
       const put = g => along(g, plugBase(out), plugAxis(out), z);
       const thread = [[0, 0], [5.9, 0]]; for (let y = .8; y < 18; y += 1.5) thread.push([6, y], [5.3, y + .75]); thread.push([6, 19], [0, 19]);
@@ -303,25 +267,23 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
     add(bank, 'bobin', 'Ateşleme bobini', 'yakit', 'Kapağın egzoz yanında duran yassı bobin; dirsekli lastik kılıfla bujiye iner (parça çizimi 0021). Bağlantı ayakları ve boyutları kestirim.', 'cizim', [150 * out, 330, 0], mesh(G.merge([...coil, ...boot]), M.plastic), mesh(G.merge(coilPin), M.boltBlack), mesh(G.merge(coilPul), M.h.celik), mesh(G.merge(kil), M.h.oluklu), mesh(G.merge(ask), M.plastic), mesh(G.merge(ask2), M.h.celik));
 
     // kıvılcım / püskürtme göstergesi yok: yakıt rayı ve yüksek basınç pompası
-    const rail = [], fit = [], railZ0 = cyl[0].z - 26, railZ1 = cyl[3].z + 26, ru = -23, rv = 399;
+    const rail = [], fit = [], railZ0 = cyl[0].z - 26, railZ1 = cyl[3].z + 26, ru = S.INJ.u, rv = 411;                 // yeri 0022'ye göre; biçimi geçici (Paket 1'in ikinci yarısı)
     rail.push(G.pipe([[X(ru), rv, railZ0], [X(ru), rv, (railZ0 + railZ1) / 2], [X(ru), rv, railZ1]], 8.5, 5, { seg: 8, rad: 16 }));
     for (const e of [[railZ0, -1], [railZ1, 1]]) fit.push(G.cyl([X(ru), rv, e[0]], [X(ru), rv, e[0] + e[1] * 7], 10, 10, 6), G.cyl([X(ru), rv, e[0] + e[1] * 7], [X(ru), rv, e[0] + e[1] * 13], 6, 4.5, 16));
     for (const c of cyl) { const z = c.z;
-      rail.push(G.pipe([[X(ru + 6), rv, z - 14], [X(ru + 14), rv + 2, z - 13], [X(S.INJ.u - 3), 405, z - 3], [X(S.INJ.u), 402, z], [X(S.INJ.u), 395, z]], 3.4, 1.8, { seg: 18, rad: 8, tension: .35 }));
-      fit.push(G.cyl([X(ru + 5), rv, z - 14], [X(ru + 13), rv + 1.6, z - 13], 5.6, 5.6, 6), G.cyl([X(S.INJ.u), 394, z], [X(S.INJ.u), 401, z], 5.8, 5.8, 6));
+      fit.push(G.cyl([X(ru), 394, z], [X(ru), rv - 7, z], 5.8, 5.8, 6), G.cyl([X(ru), rv - 9, z], [X(ru), rv - 5, z], 8, 8, 16));
     }
-    for (const z of [cyl[0].z + 52, cyl[2].z + 52]) fit.push(G.ring([X(ru), rv, z - 5], [X(ru), rv, z + 5], 11.5, 8.5, 28), G.at(G.rbox(9, 13, 9, 2), X(ru), 387, z), G.bolt([X(ru + 11), 383, z], [0, 1, 0], 6, SB), G.at(G.rbox(16, 3.5, 11, 1.5), X(ru + 8), 383, z));
+    for (const z of [cyl[0].z + 52, cyl[2].z + 52]) fit.push(G.ring([X(ru), rv, z - 5], [X(ru), rv, z + 5], 11.5, 8.5, 28), G.cyl([X(ru), 369, z], [X(ru), rv - 8, z], 6, 5, 16));
     const pu = S.CAM.I.u, pv = S.CAM.I.v;
-    const hp = [G.pipe([[X(pu), pv + 66, -265], [X(pu + 4), pv + 82, -258], [X(pu + 22), pv + 70, -232], [X(ru), rv + 12, railZ0 - 36], [X(ru), rv, railZ0 - 20], [X(ru), rv, railZ0 - 12]], 4.2, 2.4, { seg: 32, rad: 10, tension: .4 }),
-      G.pipe([[X(pu - 14), pv + 46, -265], [X(pu - 34), pv + 50, -265], [X(pu - 40), pv + 40, -250], [X(pu - 40), pv + 30, -215]], 6, 4, { seg: 28, rad: 12 })];
+    const kz = b ? -12 + S.BANK_OFFSET : -3 - S.BANK_OFFSET, kv = J + 100, x = X(pu);            // kule ekseni ve tepesi (0012, kapak.js)
+    const hp = [G.pipe([[x, kv + 37, kz], [X(pu + 6), kv + 47, kz + 4], [X(pu + 26), kv + 40, kz + 20], [X(ru - 18), rv + 32, kz + 34], [X(ru), rv + 20, kz + 38], [X(ru), rv + 6, kz + 38]], 4.2, 2.4, { seg: 32, rad: 10, tension: .4 }),
+      G.pipe([[X(pu - 14), kv + 20, kz], [X(pu - 30), kv + 22, kz], [X(pu - 38), kv + 10, kz - 10], [X(pu - 38), kv - 20, kz - 40]], 6, 4, { seg: 28, rad: 12 })];
     add(bank, 'yakit-rayi', 'Yakıt rayı (350 bar)', 'yakit', 'Paslanmaz ortak ray: yüksek basınçlı benzini dört enjektöre eşit dağıtır.', 'tahmin', [0, 470, 0], mesh(G.merge([...rail, ...hp.slice(0, 1)]), M.h.aluMach), mesh(G.merge(fit), M.h.celik), mesh(hp[1], M.h.rubber));
 
-    const x = X(pu), body = [G.ring([x, pv, -279], [x, pv, -245.5], 25, 17, 40), G.ring([x, pv, -283], [x, pv, -279], 25, 4, 40),
-      G.ring([x, pv + 24, -265], [x, pv + 30, -265], 17, 7, 32), G.ring([x, pv + 30, -265], [x, pv + 55, -265], 14, 7, 32), G.ring([x, pv + 55, -265], [x, pv + 62, -265], 16, 2.4, 32)];
-    const pbolt = [G.cyl([x, pv + 62, -265], [x, pv + 69, -265], 7, 7, 6), G.cyl([X(pu - 13), pv + 46, -265], [X(pu - 20), pv + 46, -265], 8, 8, 6)];
-    for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2; pbolt.push(G.bolt([x + Math.cos(a) * 20.5, pv + Math.sin(a) * 20.5, -283], [0, 0, -1], 5, SB)); }
-    const plunger = new THREE.Group(); plunger.add(mesh(G.merge([G.cyl([0, 0, -270], [0, 0, -260], 5, 5, 20), G.cyl([0, 2, -265], [0, 10, -265], 6.4, 6.4, 20), G.cyl([0, 10, -265], [0, 26, -265], 3.5, 3.5, 16), G.at(G.spring(5.2, 1, 15, 5, 60), 0, 11, -265)]), M.steel)); plunger.position.set(x, pv + 17, 0);
-    add(bank, 'yb-pompa', 'Yüksek basınç yakıt pompası', 'yakit', 'Emme eksantriğinin ucundaki üç tepeli kamla çalışan pistonlu pompa; basıncı 350 bara çıkarır.', 'tahmin', [0, 270, -90], mesh(G.boxUV(G.merge(body)), M.h.aluDark), mesh(G.merge(pbolt), M.h.celik), plunger);
+    const body = [G.cyl([x, kv + .3, kz], [x, kv + 6, kz], 23, 22, 36), G.cyl([x, kv + 6, kz], [x, kv + 31, kz], 17, 16.5, 32), G.cyl([x, kv + 31, kz], [x, kv + 36, kz], 14, 12, 32)];
+    const pbolt = [G.cyl([x, kv + 35, kz], [x, kv + 42, kz], 7, 7, 6), G.cyl([X(pu - 13), kv + 20, kz], [X(pu - 20), kv + 20, kz], 8, 8, 6)];
+    const plunger = new THREE.Group(); plunger.add(mesh(G.merge([G.cyl([0, 0, kz - 5], [0, 0, kz + 5], 5, 5, 20), G.cyl([0, 2, kz], [0, 22, kz], 9, 9, 20), G.cyl([0, 22, kz], [0, 82, kz], 3.5, 3.5, 16), G.at(G.spring(8, 1.2, 44, 6, 60), 0, 22, kz)]), M.steel)); plunger.position.set(x, pv + 22, 0);
+    add(bank, 'yb-pompa', 'Yüksek basınç yakıt pompası', 'yakit', 'Kapağın kulesine oturur (parça çizimi 0012 ve 0023); emme eksantriğinin ortasındaki kamla çalışır, basıncı 350 bara çıkarır. Gövde biçimi ve üç tepeli kam kestirim.', 'tahmin', [0, 470, 0], mesh(G.boxUV(G.merge(body)), M.h.aluDark), mesh(G.merge(pbolt), M.h.celik), plunger);
 
     dyn.push({ b, T, vm, sm, rm, rk, ro, cams, plunger, cyl });
   }
@@ -382,7 +344,7 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
       // pompa pistonu üçlü kamın tepesinde
       if (!d.plunger.parent || d.plunger.parent.visible) {
         const a = Math.PI / 2 - K.camRot(state.theta, state.vvtI);
-        d.plunger.position.y = S.CAM.I.v + 11 + 1.4 * Math.cos(3 * a) + 5;
+        d.plunger.position.y = S.CAM.I.v + 16 + 1.4 * Math.cos(3 * a) + 5;
       }
     }
   }

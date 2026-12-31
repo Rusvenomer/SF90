@@ -41,7 +41,6 @@ const SEALED_OCCLUDERS = {
   'supap-yuvasi': ['kafa', 'zamanlama'],
   kulbutor: ['kafa', 'zamanlama'],
   'eksantrik-egzoz': ['kafa', 'zamanlama'],
-  'yatak-kapagi': ['kafa', 'zamanlama'],
   'eksantrik-emme': ['kafa', 'zamanlama', 'yakit'], // ön üçlü kam yüksek basınç pompasını sürer
   buji: ['kafa', 'yakit'],
   zincir: ['govde', 'zamanlama'],
