@@ -21,7 +21,8 @@ export const S = {
   INJ: { u: -1, tilt: 0 }, PLUG: { u: 12, v: 228.5, tilt: 42 },
   PORT_I: { u: -82, v: 262, r: 22 }, PORT_E: { u: 82, v: 255, r: 19 },
   CHAIN_Z0: 250, CHAIN_Z1: 300, FLY_Z0: 301, FLY_Z1: 314, MGU_Z0: 318, MGU_Z1: 390, GEAR_Z0: 390,
-  TURBO: { x: 345, y: 40, zComp: 85, zTurb: 185, wheelC: 33, wheelT: 30 },
+  // Turbo yerleşimi (sağ taraf, x dışa): çizim 0027, 0028, 0052, 0056 birlikte çözüldü (bkz. OLCU). Sol giriş ve basma ucu ayrı.
+  TURBO: { cikis: [452, 110, 300], icAci: 16, girisSag: [386, 78, 172], girisSol: [432, 160, 172], basmaSag: [692, 50, 70], basmaSol: [675, 55, 45] },
   // Supap zamanlaması (derece, ateşleme ÜÖN'ünden itibaren 0..720) - tahmin
   VT: { EVO: 130, EVC: 375, IVO: 345, IVC: 590, exp: 1.7 },
   FIRE_ORDER: [1, 5, 3, 7, 4, 8, 2, 6],
@@ -70,5 +71,14 @@ export const OLCU = [
   ['Biyel boyu', '143 mm', 'tahmin', 'Forumda 137 geçiyor; 0008 ikisini ayıracak kadar kesin ölçülemedi'],
   ['Krank ekseni - güverte', '215 mm', 'tahmin', 'Biyel boyuna bağlı; 137 mm biyel ile 209 olurdu'],
   ['Kafa yüksekliği', '130 mm', 'tahmin', 'Çizimde ölçülemedi'],
+  ['Türbin çıkış flanşı', '452 dışta, 110 yukarıda, 300 arkada', 'cizim', '0027, 0028, 0052, 0056: dört bakışa birlikte oturtuldu. Payı ±10, ±15, ±6'],
+  ['Turbo milinin açısı', '16° (çıkış içe bakar)', 'cizim', 'Aynı dört bakıştaki flanş elipsinden. Payı ±2°'],
+  ['Türbin çıkış flanşı çapı', '138 mm', 'cizim', '0027, 0028: port aralığı 104 alınınca. Payı ±4'],
+  ['Kompresör gövdesi çapı', '154-166 mm', 'cizim', '0027: arka plaka ve flanş. Payı ±6'],
+  ['Manifold borusu dış çapı', '45 mm', 'cizim', '0027. Payı ±3'],
+  ['Türbin girişi', 'sağda milin altında, solda üstünde', 'cizim', '0028: iki turbo aynı yöne döner. Yeri ±20'],
+  ['Kompresör çıkış ucu', '692 dışta, 70 arkada', 'cizim', '0027, 0056. Payı ±15'],
+  ['Ön katalizör kovanı', 'çap 172 mm; 290 dışta, 345 yukarıda', 'cizim', '0056: sağ ve sol parça iki bakış sayıldı. Payı ±20'],
+  ['Turbo borularının bloktaki uçları', '-', 'tahmin', '0028 yönü gösteriyor, yeri ölçülemedi'],
   ['Buji eğimi', '42° egzoz yanına', 'tahmin', '0021: buji egzoz yanından girer; açı ölçülmedi'],
 ];

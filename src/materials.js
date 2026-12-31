@@ -270,7 +270,7 @@ export function createMaterials(maxAniso = 8) {
     carbonMatt: P('#303236', 0.30, 0.48, [D.karbon, 'uv', .75, .30, 1, 0, 0], { uv: [6.25, 6.25], clearcoat: .35, clearcoatRoughness: 0.28 }),
     shield: P('#cfcdc7', 1, 0.33, [D.kabartma, 'uv', .85, .10, .9, .10, .16], { uv: [4.17, 4.17] }),
     inconel: P('#ffffff', 1, 0.27, [D.firca, 'uv', .20, .10, 0, .05, .14], { uv: [6, 2], map: inconelMap }),
-    inconelPlain: P('#b3a48c', 1, 0.30, FIRCA),
+    inconelPlain: P('#a69d8d', 1, 0.30, FIRCA),
     black: P('#191b1d', 0.0, 0.46, POLI),
     rubber: P('#141517', 0.0, 0.72, POLI),
     plastic: P('#1e2023', 0.0, 0.52, POLI),
@@ -368,7 +368,7 @@ ${tip === 1 ? `#ifndef USE_INSTANCING
 if (uHeat > 0.01) {
   float portCool = smoothstep(238.0, 294.0, abs(vObjPos.x));
   float maniMask = smoothstep(262.0, 212.0, vObjPos.z) * portCool;
-  float collHot = smoothstep(265.0, 52.0, length(vObjPos - vec3(sign(vObjPos.x) * 355.0, 122.0, 180.0)));
+  float collHot = smoothstep(265.0, 52.0, length(vObjPos - vec3(sign(vObjPos.x) * 380.0, 110.0, 150.0)));
   float mottle = 0.88 + 0.12 * sin(vObjPos.x * 0.055 + vObjPos.y * 0.04) * cos(vObjPos.z * 0.048);
   vec3 vn = normalize(vNormal + vec3(0.0, 0.0, 1e-5));
   vec3 vv = normalize(vViewPosition + vec3(0.0, 0.0, 1e-5));
@@ -392,7 +392,7 @@ if (uHeat > 0.01) {
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
 if (uHeat > 0.02) {
-  float turbMask = smoothstep(255.0, 300.0, abs(vObjPos.x)) * smoothstep(115.0, 155.0, vObjPos.z) * smoothstep(250.0, 215.0, vObjPos.z) * smoothstep(140.0, 80.0, vObjPos.y);
+  float turbMask = smoothstep(340.0, 385.0, abs(vObjPos.x)) * smoothstep(128.0, 165.0, vObjPos.z) * smoothstep(312.0, 262.0, vObjPos.z);
   vec3 vn = normalize(vNormal + vec3(0.0, 0.0, 1e-5));
   vec3 vv = normalize(vViewPosition + vec3(0.0, 0.0, 1e-5));
   float cf = 0.25 + 0.75 * pow(max(abs(dot(vn, vv)), 0.001), 1.25);

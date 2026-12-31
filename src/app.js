@@ -16,13 +16,13 @@ export const LAYERS = {
   yag: 'Yağlama ve soğutma', hibrit: 'MGU-K (hibrit)', sanziman: 'Şanzıman',
 };
 export const VIEWS = { // konum ve hedef, mm
-  genel: { ad: 'Genel', p: [1180, 900, 1180], t: [0, 120, 130] },
+  genel: { ad: 'Genel', p: [1330, 960, 1330], t: [20, 125, 150] },
   arka: { ad: 'Ön çapraz', p: [1080, 760, -1280], t: [0, 110, 0] },
   ust: { ad: 'Motor bölmesi', p: [0, 1150, 1010], t: [0, 200, 130] },
   on: { ad: 'Ön', p: [0, 200, -1500], t: [0, 120, 0] },
   yan: { ad: 'Yan', p: [1500, 160, 0], t: [0, 120, 20] },
   silindir: { ad: 'Silindir', p: [420, 560, -900], t: [90, 170, -100] },
-  turbo: { ad: 'Turbo', p: [980, 210, 560], t: [330, 60, 130] },
+  turbo: { ad: 'Turbo', p: [1260, 330, 660], t: [440, 110, 170] },
   alt: { ad: 'Alt', p: [700, -620, -700], t: [0, 0, 0] },
 };
 export const CUT_VIEWS = {
@@ -51,7 +51,7 @@ const SEALED_OCCLUDERS = {
 };
 
 export async function createApp(host, {
-  mods = ['block', 'crank', 'timing', 'mgu', 'heads', 'air'],
+  mods = ['block', 'crank', 'timing', 'mgu', 'heads', 'air', 'egzoz'],
   onProgress = () => {},
   preserve = false,
   pixelRatio,

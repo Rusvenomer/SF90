@@ -1,9 +1,7 @@
-// HAVA YOLU: emme plenumları, runner'lar, kelebekler, şarj boruları, intercooler, filtre, eşit boylu Inconel egzoz, katalizör, egzoz uçları, turbolar.
+// HAVA YOLU: emme plenumları, runner'lar, kelebekler, şarj boruları, intercooler, filtre. Egzoz ve turbo: egzoz.js
 import { hacimBagla } from '../hacim.js';
 import { KAYNAK_U, YAZI, ETIKET } from '../materials.js';
 // Sağ/sol: x koordinatı s = K.out(bank) ile çarpılır (ayna ölçeği yok).
-// Egzoz borularının ara noktaları (|x|,y,z), bank > silindir sırası. Boy eşitleme + çakışma kontrolü çevrimdışı optimize edildi (port->flanş ≈684 mm).
-const EXH = [[[[299,70,-56],[336,152,43],[465,109,127],[454,95,200]],[[311,132,-45],[429,280,157],[465,250,182],[437,131,160]],[[372,216,139],[354,295,156],[314,307,233],[389,187,171]],[[309,140,132],[377,190,231],[447,320,200],[465,277,231]]],[[[295,70,-29],[322,139,43],[463,133,115],[461,88,197]],[[306,133,-22],[454,284,168],[464,168,193],[427,128,163]],[[396,252,161],[320,316,222],[328,271,232],[388,197,173]],[[307,138,142],[385,205,233],[439,320,192],[465,277,232]]]];
 export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
   // üçgen bütçesi için daha az segmentli sarmalayıcılar
   const G = { ...G0, cyl: (a, b, r, r2 = r, seg = 32) => G0.cyl(a, b, r, r2, Math.min(seg, r > 20 ? 20 : 12)), ring: (a, b, ro, ri) => G0.ring(a, b, ro, ri, 24), lathe: (p, seg = 32, c) => G0.lathe(p, Math.min(seg, p.some(q => q[0] > 48) ? 52 : 32), c), bolt: (p, d, size, o) => G0.bolt(p, d, size, o), rbox: (w, h, d, r) => G0.rbox(w, h, d, r, 1) };
@@ -66,8 +64,8 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
   const kaynaklar = (c, r, us = KAYNAK_U) => us.map(u => G.kaynak(c.getPointAt(u), c.getTangentAt(u), r));
   // Kalıplanmış konnektör: gövde, kilit dili, kablo körüğü. p tabanda, n dışa.
   const fis = (p, n, up, [w, h, d] = [20, 14, 22], kor = 1) => { const l = [G.rbox(w, h, d, 2.2), G.at(G.rbox(w * .42, 3, d * .62, 1), 0, h / 2 + 1, -1), G.at(G.rbox(w + 2.4, h + 2.4, 3, 1.2), 0, 0, -d * .22)]; if (kor) l.push(G.at(G.cyl([0, 0, 0], [0, 0, 9], Math.min(w, h) * .40, Math.min(w, h) * .30, 12), 0, 0, d / 2 - .5)); const g = G.merge(l); g.translate(0, 0, d / 2); return G.yasla(g, p, n, up); };
-  const rotors = [], throttles = [], wg = [];
-  const flow = { hava: [], sarj: [], emme: [], egzoz: [], cikis: [] };
+  const throttles = [];
+  const flow = { hava: [], sarj: [], emme: [] };
   const fc = (list, pts, bank, cyl) => { const c = curve(pts); c.bank = bank; if (cyl !== undefined) c.cyl = cyl; list.push(c); return c; };
 
   for (const b of [0, 1]) {
@@ -132,15 +130,16 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
     }
 
     // ================= ŞARJ HAVASI: borular + intercooler + BOV =================
-    const cOut = curve([P(398, -24.5, 85), P(432, -26, 85), P(495, -26, 80), P(545, -6, 62), P(560, 26, 30), P(560, 38, 4), P(560, 40, -16)]);
-    const cIn = curve([P(560, 62, -283), P(559, 84, -322), P(540, 150, -368), P(478, 245, -388), P(340, 318, -386), P(190, 328, -386), P(108, 326, -366), P(70, 325, -338), P(66, 325, -305)]);
+    // yandaki intercooler gerçek yerinde değil (0052 araç gövdesinde gösterir); turbonun gerçek yerine göre dışa alındı
+    const [ex, ey, ez] = b ? S.TURBO.basmaSol : S.TURBO.basmaSag, cOut = curve([P(ex - 6, ey, ez + 3), P(ex + 18, ey - 1, ez - 10), P(ex + (b ? 27 : 33), ey - 4, ez - (b ? 27 : 34)), P(b ? 698 : 712, 44, b ? 0 : 8), P(690, 40, -16)]);
+    const cIn = curve([P(690, 62, -283), P(689, 84, -322), P(664, 150, -368), P(575, 245, -390), P(370, 318, -386), P(190, 328, -386), P(108, 326, -366), P(70, 325, -338), P(66, 325, -305)]);
     {
       const alu = [], bor = [], dark = [], rub = [], clamp = [];
       const L1 = cOut.getLength(), L2 = cIn.getLength();
-      hose(cOut, [[0, 30], [L1 - 34, L1 - 1]], 29, 26, bor, rub, clamp, false);
+      hose(cOut, [[0, 26], [L1 - 28, L1 - 1]], 32.5, 29.5, bor, rub, clamp, false);
       hose(cIn, [[1, 36], [L2 * .5, L2 * .5 + 34], [L2 - 36, L2 - 1]], 32, 29, bor, rub, clamp, false);
       // intercooler: kanatçık dokulu çekirdek, öne çıkan yassı borular, kaynaklı döküm tanklar
-      const X = 560, Y = 60, pet = [], kay = [], yz = [], blk = [];
+      const X = 690, Y = 60, pet = [], kay = [], yz = [], blk = [];
       pet.push(box(G.at(new THREE.BoxGeometry(80, 216, 190), s * X, Y, -150)));
       for (let k = 0; k < 17; k++) { const y = Y - 104 + 13 * k + 1.3; alu.push(box(G.at(G.rbox(84, 2.6, 190, 1.2), s * X, y, -150))); }
       for (const y of [-50, 170]) dark.push(box(G.at(G.rbox(90, 5, 196, 1.5), s * X, y, -150)));
@@ -166,7 +165,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       rub.push(G.pipe([e(40), e(40).add(P(44, 8, 6)), P(392, 262, -330), P(425, 262, -270), P(440, 275, -235)], 11, 8, { seg: 28, rad: 10 }));
       group({ id: 'sarj', ad: 'Şarj havası boruları ve intercooler', layer: 'emme', guven: 'tahmin', patla: [s * 260, 40, -130], bilgi: 'Kompresörden çıkan sıcak basınçlı hava yandaki hava-hava intercooler’da soğutulup kelebeğe gider; blow-off valfi gaz kesilince basıncı boşaltır.' },
         [[H.boru, bor], [H.alu, alu], [H.aluDark, dark], [H.rubber, rub], [H.aluMach, clamp], [H.petek, pet], [H.kaynakAlu, kay], [H.yazi, yz], [H.plastic, blk]]);
-      fc(flow.sarj, [...cOut.getSpacedPoints(10), P(560, 45, -55), P(560, 58, -150), P(560, 62, -250), ...cIn.getSpacedPoints(16), P(66, 325, -262), P(66, 325, -200), P(68, 325, -60)], b);
+      fc(flow.sarj, [...cOut.getSpacedPoints(10), P(690, 45, -55), P(690, 58, -150), P(690, 62, -250), ...cIn.getSpacedPoints(16), P(66, 325, -262), P(66, 325, -200), P(68, 325, -60)], b);
     }
 
     // ================= HAVA FİLTRESİ KUTUSU + EMİŞ BORUSU =================
@@ -181,191 +180,20 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       { const sh = new THREE.Shape(); for (let i = 0; i <= 72; i++) { const a = i / 72 * TAU, rr = i % 2 ? 46 : 62; sh[i ? 'lineTo' : 'moveTo'](rr * Math.cos(a), rr * Math.sin(a)); }
         const g = G.extrude(sh, -238, -222, { holes: [{ x: 0, y: 0, r: 20 }] }); g.translate(x, y, 0); elem.push(box(g)); elem.push(box(lz([[0, -244], [21, -240], [23, -234], [0, -234]], 32, x, y))); }
       for (const z of [-200, -130]) clamp.push(G.kelepce([x, y, z], [0, 0, 1], 72.2, 13, s > 0 ? 1.2 : -1.2));
-      const c = curve([V(x, y, -66), P(465, 278, -28), P(442, 232, -4), P(408, 152, 2), P(375, 85, -4), P(350, 46, 12), P(345, 40, 34), P(345, 40, 52)]);
+      const c = curve([V(x, y, -66), P(478, 274, -34), P(508, 224, -22), P(540, 162, -40), P(549, 114, -36), P(538, 101, 0), P(528, 100, 34)]);
       const L = c.getLength(); hose(c, [[2, 36], [L - 36, L - 2]], 39, 35.5, blk, rub, clamp);
       for (let i = 0; i < 7; i++) { const t = .3 + i * .03; blk.push(G.pipe(curve([c.getPointAt(t - .008), c.getPointAt(t), c.getPointAt(t + .008)]), 43, 38, { seg: 2, rad: 18 })); }
       group({ id: 'filtre', ad: 'Hava filtresi ve emiş borusu', layer: 'emme', guven: 'foto', patla: [s * 250, 220, -40], bilgi: 'Motor bölmesinin üst köşelerindeki siyah silindirik filtre kutusu ve körüklü boru; temiz havayı kompresör girişine taşır.' },
         [[H.black, blk], [H.rubber, rub], [H.aluMach, [...clamp, ...grid, ...elem]]]);
-      fc(flow.hava, [V(x, y, -310), V(x, y, -200), ...c.getSpacedPoints(12), P(345, 40, 70)], b);
-    }
-
-    // ================= EGZOZ MANİFOLDU (eşit boylu, twin-scroll) =================
-    const zmOf = [206, 164, 164, 206], dF = V(-.906 * s, -.423, 0), F = P(318, 98, 0);
-    const runners = cyls.map((c, i) => {
-      const z = c.z, zm = zmOf[i], back = k => V(F.x - dF.x * k, F.y - dF.y * k, zm);
-      return curve([P(238, 122, z), P(258, 102, z), ...EXH[b][i].map(q => P(...q)), back(68), back(32), V(F.x, F.y, zm)]);
-    });
-    {
-      const inc = [], fl = [], bolts = [], kay = [];
-      runners.forEach((rc, i) => {
-        const n = V(s * Math.SQRT1_2, -Math.SQRT1_2, 0), z = cyls[i].z, port = P(238, 122, z), len = rc.getLength(); bolts.push(flangeBolts(port, n, 18, 23));
-        inc.push(G.boru(rc, 19, 16.2, { seg: 74, rad: 20, icSeg: 30, icRad: 8 }));
-        fl.push(portFlange(port, n, 27, 32, 18, 23, 17.5, 5), box(G.ring(port.clone().addScaledVector(n, 5), port.clone().addScaledVector(n, 14), 21.5, 18.6)));
-        kay.push(...kaynaklar(rc, 19), G.kaynak(rc.getPointAt(14.5 / len), rc.getTangentAt(14.5 / len), 19.3, 3.8)); // TIG dikişleri ve flanş köşe kaynağı
-      });
-      // ikiz girişli türbin flanşı ve toplayıcı manşonları
-      const up = V(-dF.y, dF.x, 0).normalize(), fp = F.clone().addScaledVector(dF, -9);
-      const plate = G.rbox(1, 1, 1, .1); plate.dispose();
-      const pg = G.rbox(52, 11, 94, 5); pg.applyMatrix4(new THREE.Matrix4().makeBasis(up, dF, V(0, 0, 1).multiplyScalar(up.clone().cross(dF).z))); pg.translate(fp.x, fp.y, 185); fl.push(box(pg));
-      for (const k of [-1, 1]) for (const zz of [147, 223]) { const q = V(fp.x, fp.y, zz).addScaledVector(up, 18 * k).addScaledVector(dF, -5.5); bolts.push(G.bolt(q, dF.clone().negate(), 8)); }
-      for (const zm of [164, 206]) inc.push(G.pipe([V(F.x - dF.x * 44, F.y - dF.y * 44, zm), V(F.x - dF.x * 26, F.y - dF.y * 26, zm), V(F.x - dF.x * 10, F.y - dF.y * 10, zm)], t => 20.4 + t * 1.6, 17, { seg: 4, rad: 16 }));
-      group({ id: 'manifold', ad: 'Inconel egzoz manifoldu', layer: 'egzoz', guven: 'tahmin', patla: [s * 260, -90, 0], bilgi: 'Banka başına 4 eşit boylu Inconel boru (model boyu ≈685 mm); 1+4 ve 2+3 çiftleri (sol: 5+8, 6+7) twin-scroll türbine ayrı girişlerden bağlanır.' },
-        [[H.inconel, inc], [H.inconelPlain, fl], [M.bolt, bolts], [H.kaynak, kay]]);
-      runners.forEach((rc, i) => { const z = cyls[i].z;
-        fc(flow.egzoz, [P(173.6, 144.6, z), P(204, 144, z), ...rc.getSpacedPoints(26), P(290, 66, 185), P(296, 14, 185), P(345, -8, 185), P(378, 32, 185), P(345, 52, 188), P(345, 40, 200)], b, cyls[i].i); });
-    }
-
-    // ================= KATALİZÖR + ISI KALKANI + EGZOZ UCU =================
-    {
-      const inc = [], sh = [], st_ = [], blk = [], kay = [], etk = [];
-      const x = s * T.x, y = T.y, kalkan = g => G.silUV(g, x, y, 20, 1 / 4.17);
-      inc.push(box(lz([[30.5, 228], [33.5, 228], [33.5, 262], [63, 298], [65, 304], [65, 428], [62, 434], [36, 466], [33.5, 472], [30.5, 472], [33, 462], [60, 428], [62, 420], [62, 308], [59, 300], [30.5, 264]], 56, x, y)));
-      sh.push(kalkan(lz([[71, 286], [76, 292], [76, 330], [72.5, 335], [76, 340], [76, 392], [72.5, 397], [76, 402], [76, 440], [71, 446], [69, 444], [73.5, 438], [73.5, 294], [69, 288]], 64, x, y)));
-      for (const z of [312, 420]) st_.push(G.kelepce([x, y, z], [0, 0, 1], 76, 13, s > 0 ? -.5 : 2.2));
-      st_.push(G.kelepce([x, y, 252], [0, 0, 1], 34, 12, 1));
-      // kalkanın iki yarısını birleştiren kıvrık dikiş, perçinler ve sıcak yüzey etiketi
-      for (const a of [62, 242]) { const n = V(Math.cos(a * D) * s, Math.sin(a * D), 0), g = G.rbox(3.2, 12, 142, 1); g.rotateZ(Math.atan2(n.y, n.x) - Math.PI / 2); g.translate(x + n.x * 79, y + n.y * 79, 366); sh.push(kalkan(g)); const t = V(-n.y, n.x, 0); for (let k = 0; k < 5; k++) for (const q of [-1, 1]) st_.push(G.cyl(V(x + n.x * 81, y + n.y * 81, 304 + k * 31).addScaledVector(t, q * 1.2), V(x + n.x * 81, y + n.y * 81, 304 + k * 31).addScaledVector(t, q * 2.9), 3, 2.3, 10)); }
-      for (const [r, z] of [[33.9, 262], [65.2, 304], [65.2, 428], [36.4, 466]]) kay.push(G.kaynak([x, y, z], [0, 0, 1], r, 3.4, 36));
-      // türbin üstü kabartmalı ısı kalkanı (dış yan)
-      { const zz = [150, 154, 165, 200, 228, 240, 244], rr = [90, 98, 102, 101, 94, 84, 78], A = [-64, 18];
-        const ring = i => { const o = [], inn = []; for (let j = 0; j <= 30; j++) { const a = lerp(A[0], A[1], j / 30) * D, r = rr[i] + (j % 6 === 0 ? -2.5 : 0); o.push(V(x + s * r * Math.cos(a), y + r * Math.sin(a), zz[i])); inn.push(V(x + s * (r - 2.2) * Math.cos(a), y + (r - 2.2) * Math.sin(a), zz[i])); } return [...o, ...inn.reverse()]; };
-        sh.push(kalkan(solid(zz.map((_, i) => ring(i)))));
-        for (const [a, z] of [[-45, 166], [10, 166], [-20, 232]]) { const n = V(s * Math.cos(a * D), Math.sin(a * D), 0), r = z > 220 ? 90 : 101, p = V(x + n.x * r, y + n.y * r, z); st_.push(G.bolt(p, n, 9)); }
-      }
-      const c = curve([V(x, y, 470), P(344, 46, 505), P(322, 90, 560), P(255, 195, 630), P(170, 292, 700), P(126, 328, 775), P(120, 330, 830), P(120, 330, 885)]);
-      inc.push(G.boru(c, t => 33.5 + 6 * Math.max(0, t - .7) / .3, t => 30.8 + 6 * Math.max(0, t - .7) / .3, { seg: 46, rad: 28, icRad: 14 }));
-      for (const t of [.06, KAYNAK_U[2]]) st_.push(G.kelepce(c.getPointAt(t), c.getTangentAt(t), 34, 14, 2));
-      kay.push(...kaynaklar(c, 33.6, [KAYNAK_U[0], KAYNAK_U[1]]), G.kaynak(c.getPointAt(KAYNAK_U[3]), c.getTangentAt(KAYNAK_U[3]), 36.2), G.kaynak([s * 120, 330, 846], [0, 0, 1], 39.8, 3.6, 34));
-      const tx = s * 120;
-      st_.push(lz([[50, 846], [56, 850], [57, 898], [54, 905], [50.5, 902], [50.5, 856], [44, 850]], 56, tx, 330));
-      blk.push(box(lz([[41, 858], [47, 858], [47, 892], [44, 896], [41, 892]], 48, tx, 330)));
-      for (let a = 0; a < 360; a += 60) st_.push(G.cyl([tx + 39 * Math.cos(a * D), 330 + 39 * Math.sin(a * D), 868], [tx + 52 * Math.cos(a * D), 330 + 52 * Math.sin(a * D), 868], 2.5, 2.5, 8));
-      // lambda sondaları (katalizör önü ve arkası)
-      for (const [p, n] of [[V(x, y + 33, 244), V(s * .5, .86, -.1)], [c.getPointAt(.09).add(V(0, 30, 0)), V(s * .3, .95, 0)]]) {
-        n.normalize(); const zc = p.z < 300 ? 345 : 385, e = k => p.clone().addScaledVector(n, k);
-        st_.push(G.cyl(e(-2), e(10), 12, 12, 20), G.cyl(e(10), e(19), 11, 11, 6), G.cyl(e(19), e(40), 8, 8, 20), G.cyl(e(40), e(46), 6.5, 6.5, 16));
-        blk.push(G.cyl(e(46), e(56), 6, 5, 14), G.pipe([e(54), e(68), V(x + s * 66, y + 104, (p.z + zc) / 2), V(x + s * 80, y + 66, zc), V(x + s * 77, y + 40, zc)], 3.2, 0, { seg: 24, rad: 6 }), G.at(G.rbox(15, 30, 17, 3), x + s * 74, y + 34, zc, 0, 0, s * .42)); // kablo, kalkandaki konnektörde biter
-      }
-      group({ id: 'katalizor', ad: 'Katalizör ve egzoz ucu', layer: 'egzoz', guven: 'foto', patla: [s * 260, -110, 230], bilgi: 'Türbin çıkışındaki kabartmalı ısı kalkanlı katalizör ve iki lambda sondası; borular arkada ortada yüksek konumlu iki yuvarlak çıkışta biter.' },
-        [[H.inconel, inc], [H.shield, sh], [H.aluMach, st_], [H.black, blk], [H.kaynak, kay], [H.etiket, etk]]);
-      fc(flow.cikis, [V(x, y, 205), V(x, y, 260), V(x, y, 365), ...c.getSpacedPoints(14), V(tx, 330, 960)], b);
-    }
-
-    // ================= TURBO =================
-    const tx = s * T.x, ty = T.y;
-    {
-      const alu = [], iron = [], dk = [], brass = [], blk = [], stl = [], bolts = [];
-      // salyangoz: a0 başlangıç açısı (sağ banka), akış CCW (+z); sol banka aynalanır
-      const vol = (a0, sweep, zc, arz, wall, tail) => {
-        const M_ = 24, N = 40, out = [], inn = [];
-        const push = (c, rad, ax, ar, az) => { const o = [], i = []; for (let j = 0; j < M_; j++) { const f = j / M_ * TAU, cs = Math.cos(f), sn = Math.sin(f); for (const [arr, w] of [[o, 0], [i, wall]]) arr.push(c.clone().addScaledVector(rad, (ar - w) * cs).addScaledVector(ax, (az - w) * sn)); } out.push(o); inn.push(i); };
-        if (tail && tail.at === 0) for (const k of [1, .5]) { const [ar, az, rc] = arz(0); const a = a0 * D, rad = V(s * Math.cos(a), Math.sin(a), 0), tg = V(-s * Math.sin(a), Math.cos(a), 0); push(V(tx + rad.x * rc, ty + rad.y * rc, zc).addScaledVector(tg, -tail.len * k), rad, V(0, 0, 1), ar, az); }
-        for (let i = 0; i <= N; i++) { const u = i / N, a = (a0 + sweep * u) * D, [ar, az, rc] = arz(u), rad = V(s * Math.cos(a), Math.sin(a), 0); push(V(tx + rad.x * rc, ty + rad.y * rc, zc), rad, V(0, 0, 1), ar, az); }
-        if (tail && tail.at === 1) { const [ar, az, rc] = arz(1), a = (a0 + sweep) * D, rad = V(s * Math.cos(a), Math.sin(a), 0), tg = V(-s * Math.sin(a), Math.cos(a), 0); for (let k = 1; k <= 4; k++) push(V(tx + rad.x * rc, ty + rad.y * rc, zc).addScaledVector(tg, tail.len * k / 4), rad, V(0, 0, 1), ar, az); }
-        return box(tube(out, inn));
-      };
-      // kompresör (alüminyum): 270°'den başlar, büyüyerek 270°'de teğet çıkar
-      const comp = u => { const a = 8 + 21 * u; return [a, a * (1 + .05 * u), 39 + a * lerp(1, .9, u)]; };
-      alu.push(vol(-90, 360, T.zComp, comp, 3.5, { at: 1, len: 54 }));
-      alu.push(box(lz([[24.5, 50], [32, 50], [32.5, 57], [30.5, 60], [31, 68], [38, 73], [52, 76], [52, 80], [37, 79.5], [34, 78.5], [27.5, 72], [24.5, 63]], 64, tx, ty)));
-      alu.push(box(lz([[34, 92], [46, 90], [62, 92], [62, 99], [10, 99], [10, 93]], 56, tx, ty)));
-      alu.push(box(lz([[36, 79], [50, 78], [50, 93], [46, 93], [46, 84], [36, 84]], 56, tx, ty)));
-      // türbin (döküm, bölmeli twin-scroll): 115°'de ikiz giriş
-      const turb = u => { const ar = lerp(24, 8, u), az = lerp(42, 14, Math.pow(u, .9)); return [ar, az, 40 + ar]; };
-      iron.push(vol(115, 345, T.zTurb, turb, 3.8));
-      { const N = 30, rings = []; for (let i = 0; i <= N; i++) { const u = i / N, a = (115 + 345 * u) * D, [ar, , rc] = turb(u), c = s * Math.cos(a), sn = Math.sin(a); rings.push([[36, -1.4], [rc + ar - 2, -1.4], [rc + ar - 2, 1.4], [36, 1.4]].map(([r, z]) => V(tx + c * r, ty + sn * r, T.zTurb + z))); } iron.push(box(solid(rings))); }
-      iron.push(box(lz([[31.5, 190], [44, 188], [44, 214], [40, 219], [40, 222], [38.5, 224], [38.5, 230], [33.5, 230], [33.5, 214], [26, 208], [28, 200]], 64, tx, ty)));
-      iron.push(box(lz([[24, 164], [58, 166], [60, 172], [44, 176], [36, 180], [24, 180]], 56, tx, ty)));
-      // bypass kanalı (volütten), flap yuvası z=221'de; mil x boyunca, flap ve dış kol aynı milde
-            iron.push(box(G.pipe(curve([P(383, 55, 188), P(390, 65, 200), P(390, 66, 215)]), 13.5, 9.5, { seg: 16, rad: 18 })));
-      iron.push(box(G.ring(P(390, 66, 214), P(390, 66, 220.8), 16, 9.5)));
-      iron.push(box(G.cyl(P(379, 44, 229), P(384, 44, 229), 7.5, 7.5, 16)), box(G.cyl(P(398, 44, 229), P(405, 44, 229), 7.5, 7.5, 16)), box(G.pipe([P(377, 52, 214), P(382, 46, 224), P(382, 44, 229)], 4.5, 0, { seg: 8, rad: 8 })));
-      // orta gövde
-      dk.push(box(lz([[9, 99], [44, 99], [44, 105], [31, 109], [30, 114], [38, 118], [38, 122], [33, 124], [33, 144], [38, 146], [38, 152], [30, 155], [30, 160], [44, 164], [44, 167], [9, 167]], 56, tx, ty)));
-      for (let a = 30; a < 360; a += 60) dk.push(box(G.at(G.rbox(5, 14, 36, 2), tx + 35 * Math.cos(a * D), ty + 35 * Math.sin(a * D), 134, 0, 0, a * D - Math.PI / 2)));
-      dk.push(box(G.at(G.rbox(26, 16, 24, 5), tx, ty + 38, 134)), box(G.at(G.rbox(30, 14, 28, 5), tx, ty - 38, 134)));
-      // V-bant kelepçeler
-      for (const [z, r, a] of [[96, 62, 2.4], [166, 59, .9], [240, 37, 2]]) stl.push(G.kelepce([tx, ty, z], [0, 0, 1], r + .6, 11, a));
-      // yağ besleme/dönüş ve su hatları
-      const line = (pts, r, arr) => { const c = curve(pts.map(p => P(...p))); arr.push(G.pipe(c, r, r * .65, { seg: 28, rad: 8 }));
-        for (const t of [0, 1]) { const p = c.getPointAt(t), d = c.getTangentAt(t).multiplyScalar(t ? -1 : 1); brass.push(G.cyl(p, p.clone().addScaledVector(d, 13), r + 2.8, r + 2.8, 6), G.cyl(p.clone().addScaledVector(d, -3), p, r + 4.5, r + 4.5, 20)); } };
-      line([[345, 86, 134], [330, 112, 132], [281, 100, 122], [228, 68, 118], [177, 70, 116]], 5.5, blk);
-      line(s > 0 ? [[345, 54, 108], [382, 62, 106], [380, -55, 106], [290, -82, 80], [215, -62, 68], [191, -48, 68]] : [[345, 54, 108], [382, 62, 106], [384, -52, 106], [300, -80, 90], [150, -40, 70]], 7, blk);
-      line([[345 - 33, 40 - 6, 150], [270, 22, 146], [215, 70, 135], [180, 76, 130]], 7, blk);
-      line([[345, -6, 134], [340, -46, 134], [284, -76, 134], [190, -84, 130], [118, -84, 128]], 10, stl);
-      // braket: blok yan yüzünden orta gövdeye
-      const pl = [[126, 17], [140, 31], [155, 5], [192, -2], [226, 26], [312, 36], [330, 4], [305, -6], [232, -17], [158, -17], [138, -2]].map(([x, y]) => [s * x, y]);
-      for (const z of [[120, 127], [143, 150]]) dk.push(box(G.extrude(pl, z[0], z[1], { bevel: 1.5, holes: [{ x: s * 252, y: 11, r: 10 }] })));
-      for (const [x, y] of [[140, 18], [160, -7], [312, 16]]) bolts.push(G.bolt([s * x, y, 120], [0, 0, -1], 9), G.bolt([s * x, y, 150], [0, 0, 1], 9));
-      // salyangoz flanş cıvataları
-      for (let a = 0; a < 360; a += 45) { bolts.push(G.bolt([tx + 54 * Math.cos(a * D), ty + 54 * Math.sin(a * D), 99], [0, 0, 1], 6)); bolts.push(G.bolt([tx + 52 * Math.cos((a + 20) * D), ty + 52 * Math.sin((a + 20) * D), 164], [0, 0, -1], 6)); }
-      stl.push(G.ring(P(345 + 54, -24.5, 85), P(345 + 59, -24.5, 85), 34, 27));
-      const g = group({ id: 'turbo', ad: 'Twin-scroll turbo (IHI)', layer: 'turbo', guven: 'foto', patla: [s * 340, -180, 40], bilgi: 'Bloğun dışında, alçakta duran su soğutmalı twin-scroll turbo; alüminyum kompresör salyangozu önde, döküm türbin salyangozu arkadadır.' },
-        [[H.alu, alu], [H.iron, iron], [H.aluDark, dk], [H.black, blk], [H.aluMach, stl], [M.brass, brass], [M.bolt, bolts]]);
-
-      // ---- rotor: mil + kompresör ve türbin çarkları (gerçek burulmuş kanatlar) ----
-      const blade = (hub, tip, ang, th, t0, phase, zc) => { const rings = [], N = 11, NH = 5;
-        for (let i = 0; i <= N; i++) { const t = lerp(t0, 1, i / N), a = [], c = [], [rh, zh] = hub(t), [rs, zs] = tip(t);
-          for (let j = 0; j <= NH; j++) { const h = j / NH, r = lerp(rh - .8, rs, h), z = zc + lerp(zh, zs, h), p = phase + ang(t, h), d = th * (1 - .45 * h) / 2 / r;
-            a.push(V(r * Math.cos(s > 0 ? p - d : Math.PI - p + d), r * Math.sin(p - d), z)); c.push(V(r * Math.cos(s > 0 ? p + d : Math.PI - p - d), r * Math.sin(p + d), z)); }
-          rings.push([...a, ...c.reverse()]); }
-        return solid(rings); };
-      const q = t => t * Math.PI / 2;
-      const ch = t => [8 + 24 * (1 - Math.cos(q(t))), -22 + 24 * Math.sin(q(t))], cs = t => [23.3 + 9.5 * (1 - Math.cos(q(t))), -22 + 17 * Math.sin(q(t))];
-      const cAng = (t, h) => -1.15 * (1 - (1 - t) ** 2) - .42 * h * (1 - t) ** 2;
-      const cw = [], tw = [];
-      for (let i = 0; i < 6; i++) { cw.push(blade(ch, cs, cAng, 1.7, 0, i * TAU / 6, T.zComp)); cw.push(blade(ch, cs, cAng, 1.4, .36, (i + .5) * TAU / 6, T.zComp)); }
-      const prof = []; for (let i = 0; i <= 10; i++) { const [r, z] = ch(i / 10); prof.push([r - .3, T.zComp + z]); }
-      cw.push(lz([[0, T.zComp - 22.5], ...prof, [32.8, T.zComp + 2.2], [32.8, T.zComp + 4], [12, T.zComp + 6], [0, T.zComp + 6]], 48));
-      cw.push(G.cyl([0, 0, T.zComp - 31], [0, 0, T.zComp - 22], 6, 6.8, 6), G.cyl([0, 0, T.zComp - 36], [0, 0, T.zComp - 31], 3, 3, 16));
-      const th_ = t => [7 + 20 * (1 - Math.cos(q(t))), 22 - 25 * Math.sin(q(t))], ts = t => [23.5 + 6.3 * (1 - Math.cos(q(t))), 22 - 15 * Math.sin(q(t))];
-      const tAng = (t, h) => (.95 + .25 * h) * (1 - t) ** 2;
-      for (let i = 0; i < 11; i++) tw.push(blade(th_, ts, tAng, 2, 0, i * TAU / 11, T.zTurb));
-      const tp = []; for (let i = 0; i <= 10; i++) { const [r, z] = th_(i / 10); tp.push([r - .3, T.zTurb + z]); }
-      tw.push(lz([[0, T.zTurb + 22.5], ...tp, [22, T.zTurb - 5], [10, T.zTurb - 8], [0, T.zTurb - 8]], 44));
-      tw.push(G.cyl([0, 0, T.zTurb + 22], [0, 0, T.zTurb + 29], 6, 4.5, 6), G.cyl([0, 0, T.zComp], [0, 0, T.zTurb - 4], 6.5, 6.5, 24), G.cyl([0, 0, 118], [0, 0, 124], 8.6, 8.6, 24), G.cyl([0, 0, 146], [0, 0, 152], 8.6, 8.6, 24));
-      const rotor = new THREE.Group(); rotor.userData.hareketli = true; rotor.position.set(tx, ty, 0); rotor.add(mesh(G.merge(cw), M.aluMach), mesh(G.merge(tw), M.titanium));
-      rotor.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); g.add(rotor); rotors.push({ rotor, s });
-    }
-
-    // ================= ELEKTRONİK WASTEGATE =================
-    {
-      const blk = [], stl = [], mot = [];
-      const piv = P(390, 44, 229), mx = 430, my = 72, mz = 112;
-      mot.push(box(G.at(G.rbox(40, 46, 44, 10), s * mx, my, mz)), box(G.cyl([s * mx, my, mz - 54], [s * mx, my, mz - 20], 19, 19, 28)), box(G.cyl([s * mx, my, mz - 60], [s * mx, my, mz - 54], 12, 12, 20)), box(G.at(G.rbox(14, 16, 24, 3), s * (mx + 27), my - 4, mz - 4)));
-      for (let k = 0; k < 4; k++) mot.push(box(G.cyl([s * mx, my, mz - 48 + k * 7], [s * mx, my, mz - 45 + k * 7], 20.6, 20.6, 28)));
-      stl.push(G.extrude([[s * 411, 48], [s * 450, 48], [s * 450, 54], [s * 411, 54]], mz - 16, mz + 16), G.cyl(P(412, 56, mz), P(384, 46, 100), 5, 5, 10));
-      for (const [a, c] of [[-14, -16], [14, -16], [14, 16]]) stl.push(G.bolt([s * (mx + a), my - 24, mz + c], [0, -1, 0], 6));
-      stl.push(G.cyl(P(mx - 16, my, mz + 30), P(mx - 4, my, mz + 30), 7, 7, 16));
-      const g = group({ id: 'wastegate', ad: 'Elektronik wastegate', layer: 'turbo', guven: 'tahmin', patla: [s * 430, -90, 40], bilgi: 'Elektrik motorlu aktüatör, itme kolu ve flapla egzozun bir kısmını türbini atlatarak aşırı doldurma basıncını sınırlar.' },
-        [[H.black, mot], [H.aluMach, stl]]);
-      // hareketli: motor krankı, itme çubuğu, flap kolu
-      const arm = (len) => G.merge([G.extrude([[-5, 0], [-4, len], [4, len], [5, 0]], -2.5, 2.5).rotateY(Math.PI / 2), G.cyl([-6, 0, 0], [6, 0, 0], 6.5, 6.5, 14), G.cyl([-5, len, 0], [5, len, 0], 3.5, 3.5, 10)]);
-      const lever = new THREE.Group(); lever.position.copy(piv);
-      const lx = s * 22; // dış kol (aşağı), mil, flap kolu (yukarı) ve disk
-      lever.add(mesh(G.merge([arm(20).rotateX(Math.PI).translate(lx, 0, 0), G.cyl([-s * 8, 0, 0], [lx, 0, 0], 4, 4, 12), G.cyl([-7, 0, 0], [7, 0, 0], 6.5, 6.5, 14),
-        G.cyl([0, 0, -1], [0, 22, -2], 5, 4, 10), G.cyl([0, 22, -7.8], [0, 22, -4], 13.5, 13.5, 28), G.cyl([0, 22, -4], [0, 22, 0], 6, 5, 14), G.cyl([0, 22, 0], [0, 22, 2], 3.5, 3.5, 6)]), M.titanium));
-      const crank = new THREE.Group(); crank.position.set(s * (mx - 17), my, mz + 30); crank.add(mesh(arm(20).rotateX(Math.PI), M.steelDark));
-      const rod = mesh(G.merge([G.cyl([0, 0, 0], [0, 0, 1], 3.4, 3.4, 10)]), M.steel); g.add(lever, crank, rod);
-      wg.push({ lever, crank, rod, s, a: V(0, 0, 0), c: V(0, 0, 0) });
+      fc(flow.hava, [V(x, y, -310), V(x, y, -200), ...c.getSpacedPoints(12), P(503, 104, 122)], b);
     }
   }
-  app.flow = flow;
+  app.flow = Object.assign(app.flow || {}, flow); // egzoz ve cikis: egzoz.js
   hacimBagla(app); // tüm parçalar kurulunca ilk 'layers' olayında hacim alanı oluşur
 
-  const Z = V(0, 0, 1);
   function update(st) {
     const ang = (6 + 78 * st.load) * D;
     for (const t of throttles) t.rotation.x = ang;
-    for (const r of rotors) r.rotor.rotation.z = r.s * st.turboAngle * D;
-    const open = Math.min(1, Math.max(0, st.boost / 1.35)) * .65;
-    for (const w of wg) {
-      w.lever.rotation.x = w.crank.rotation.x = open; // open=0: flap yuvasına oturur
-      const c = 20 * Math.cos(open), n = 20 * Math.sin(open);
-      w.a.set(w.crank.position.x, w.crank.position.y - c, w.crank.position.z - n);
-      w.c.set(w.lever.position.x + w.s * 22, w.lever.position.y - c, w.lever.position.z - n);
-      w.rod.position.copy(w.a); w.c.sub(w.a); const l = w.c.length(); w.rod.scale.set(1, 1, l); w.rod.quaternion.setFromUnitVectors(Z, w.c.divideScalar(l));
-    }
   }
   update(st);
   return { root, update };
