@@ -6,7 +6,9 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 export function build({ THREE, S, K, G, M, CYL, app, reg, mesh }) {
   const root = new THREE.Group(), H = M.h, TAU = Math.PI * 2, D = Math.PI / 180, R2 = Math.SQRT1_2;
   const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-  const tablo = (t, x) => { if (x <= t[0][0]) return t[0][1]; for (let i = 1; i < t.length; i++) if (x <= t[i][0]) return t[i - 1][1] + (t[i][1] - t[i - 1][1]) * sm((x - t[i - 1][0]) / (t[i][0] - t[i - 1][0])); return t[t.length - 1][1]; };
+  // düzgün tablo: eğimi komşu noktalardan alınan kübik geçiş (basamaklı geçiş karbon yüzeyde dalga yapıyordu)
+  const tablo = (t, x) => { const n = t.length - 1; if (x <= t[0][0]) return t[0][1]; if (x >= t[n][0]) return t[n][1]; let i = 0; while (t[i + 1][0] < x) i++; const m = k => { const a = t[Math.max(0, k - 1)], c = t[Math.min(n, k + 1)]; return (c[1] - a[1]) / (c[0] - a[0]); }, h = t[i + 1][0] - t[i][0], f = (x - t[i][0]) / h, g = f * f, q = g * f;
+    return (2 * q - 3 * g + 1) * t[i][1] + (q - 2 * g + f) * h * m(i) + (3 * g - 2 * q) * t[i + 1][1] + (q - g) * h * m(i + 1); };
   const egri = pts => new THREE.CatmullRomCurve3(pts.map(p => p.isVector3 ? p : V(...p)), false, 'centripetal');
   const ekle = (meta, listeler) => { const g = new THREE.Group(); for (const [mat, l] of listeler) if (l.length) { const ozel = mat.userData.detay?.[1] === 'uv' && mat !== H.carbon && mat !== H.carbonMatt; g.add(mesh(ozel ? G.merge(l) : G.boxUV(G.merge(l)), mat)); } root.add(reg(g, meta)); return g; };
   // X, Y, Z eksenlerine ve o noktasına yerleştir
@@ -108,13 +110,13 @@ export function build({ THREE, S, K, G, M, CYL, app, reg, mesh }) {
   app.flow ??= {}; app.flow.emme ??= []; app.flow.sarj ??= [];
   for (const b of [0, 1]) {
     const s = K.out(b), zo = b ? S.BANK_OFFSET : -S.BANK_OFFSET, P = (x, y, z) => V(s * x, y, z + zo), kb = [], fi = [], cv = [], hf = [], mk = [], sen = [];
-    const KN = 7, kesit = z => {
+    const KN = 9, kesit = z => {
       const ar = Math.max(0, (z - 140) / 52), yl = dudakY(z) - 4 - 26 * ar * ar, xi = 57 + 10 * ar * ar, xo = 149 - 13 * ar * ar - 5 * sm((-120 - z) / 80), yo = yl - .47 * (xo - xi) - 4 * sm((-90 - z) / 60);
       const A = [104, 237.5], B = [133.6, 266.8], p = yuvarla([A, B, [xo, Math.max(yo, 277)], [xi, yl]], [5, 7, 15, 7], KN);
       // dış yan yüz: her silindir hizasında sığ cep, aralarda dolu yastık (0019)
-      const y1 = Math.max(yo, 277) - 270, d = p.map(() => 0); for (let j = 0; j < KN; j++) { const f = (j + 1) / (KN + 1), q = Math.sin(Math.min(1, f * 1.15) * Math.PI) ** .5; d[1 * (5 + KN) + 5 + j] = clamp(y1 / 9, 0, 7.5) * q * sm((z + 158) / 16) * sm((172 - z) / 20) * (f < .5 ? .25 + .75 * sm(Math.abs(((z + 156) / 104 % 1 + 1) % 1 - .5) * 9 - .8) * 0 + .75 * (Math.abs(((z + 104 * 2) / 104 % 1 + 1) % 1 - .5) < .34 ? 1 : 0) : 1); }
+      const y1 = Math.max(yo, 277) - 270, d = p.map(() => 0), u = Math.abs(((z + 208) / 104 % 1 + 1) % 1 - .5), yas = sm((u - .27) / .09); for (let j = 0; j < KN; j++) { const f = (j + 1) / (KN + 1), ust = sm((.93 - f) / .16), alt = sm((f - .06) / .12); d[(5 + KN) + 5 + j] = clamp(y1 / 9, 0, 8.5) * ust * alt * sm((z + 160) / 14) * sm((170 - z) / 22) * (1 - (f < .55 ? .72 : 0) * (1 - yas) * sm((z + 118) / 12)); }
       const on = clamp((-z - 178) / 20, 0, 1), arka = clamp((z - 164) / 28, 0, 1), uc = 19 * (1 - Math.sqrt(1 - on * on)) + 24 * (1 - Math.sqrt(1 - arka * arka)); return ice(p, d.map(q => q + uc)); };
-    const zs = [-198, -197.6, -196.4, -194, -190, -185, -178]; for (let z = -166; z <= 164; z += 10) zs.push(z); zs.push(172, 179, 185, 189, 191.4, 192);
+    const zs = [-198, -197.6, -196.4, -194, -190, -185, -178]; for (let z = -172; z <= 164; z += 6) zs.push(z); zs.push(172, 179, 185, 189, 191.4, 192);
     const dis = zs.map(z => kesit(z).map(([x, y]) => P(x, y, z))), zi = [-190, -178, -150, -100, -50, 0, 50, 100, 150, 178, 184];
     kb.push(kati(dis), kati(zi.map(z => ice(kesit(z), 4.5).map(([x, y]) => P(x, y, z))), { ters: true }));
     // üst iç kenarda örtüyü taşıyan ince dudak
@@ -136,7 +138,7 @@ export function build({ THREE, S, K, G, M, CYL, app, reg, mesh }) {
     // ---- kelebek flanşı, ara parça ve gövde ----
     const N = V(s * NR.x, NR.y, NR.z), C = P(152, 420, -130), c = k => C.clone().addScaledVector(N, k), Mx = V(s * .1, -.72, -.69).addScaledVector(N, -V(s * .1, -.72, -.69).dot(N)).normalize(), Q = N.clone().cross(Mx), koy = (g, k) => yer(g, c(k), Mx, Q, N);
     const lob = (r, l, w = .27) => Array.from({ length: 96 }, (_, i) => { const a = i / 96 * TAU, q = ((a - .34 + Math.PI / 4) % (Math.PI / 2) + Math.PI / 2) % (Math.PI / 2) - Math.PI / 4, R = r + (l - r) * Math.exp(-((q / w) ** 4)); return [R * Math.cos(a), R * Math.sin(a)]; });
-    kb.push(G.boru(new THREE.LineCurve3(c(-96), c(-10)), t => 43 + 17 * (1 - t) ** 1.7, 31.5, { seg: 14, rad: 32, icSeg: 4, icRad: 20 }), koy(G.extrude(lob(44, 60), -15, 0, { bevel: 1.6, holes: [{ x: 0, y: 0, r: 31.5 }] }), 0));
+    kb.push(G.boru(new THREE.LineCurve3(c(-92), c(-10)), t => 43 + 7 * Math.sin(Math.min(1, (1 - t) * 1.4) * Math.PI / 2) ** 2 - 6 * Math.max(0, .3 - t), 31.5, { seg: 14, rad: 32, icSeg: 4, icRad: 20 }), koy(G.extrude(lob(44, 60), -15, 0, { bevel: 1.6, holes: [{ x: 0, y: 0, r: 31.5 }] }), 0));
     for (let i = 0; i < 4; i++) { const a = .34 + i * Math.PI / 2, w = Mx.clone().multiplyScalar(Math.cos(a)).addScaledVector(Q, Math.sin(a)); kb.push(G.kab([c(-15).addScaledVector(w, 48), c(-52).addScaledVector(w, 42)], 5, 9, w)); cv.push(inbus(c(38).addScaledVector(w, 49), N, 6)); }
     const ar = [koy(G.extrude(lob(41, 57, .24), .6, 22, { bevel: 1.6, holes: [{ x: 0, y: 0, r: 31.5 }] }), 0)];
     const gv = [koy(G.extrude(lob(40, 58, .22), 22.8, 38, { bevel: 1.4, holes: [{ x: 0, y: 0, r: 31.5 }] }), 0), G.yon(G.lathe([[31.5, 36], [39, 36], [38, 44], [37, 74], [39.6, 76], [39.6, 79], [37.4, 80.5], [37.4, 83], [39.6, 84.5], [39.6, 87.5], [37.4, 89], [37.4, 91.5], [39.6, 93], [39.6, 98], [38, 100], [33.5, 100], [31.5, 96]], 36, true), C, N)];
@@ -172,10 +174,10 @@ export function build({ THREE, S, K, G, M, CYL, app, reg, mesh }) {
   const CZ = 440;
   {
     const tk = [], mk = [], al = [], cv = [], hr = [];
-    const kes = [[314, 0, CZ, 30, 30, 2], [310, 0, CZ, 40, 42, 2.1], [303, 0, CZ, 62, 82, 2.7], [290, 0, CZ, 80, 104, 3.4], [268, 0, CZ, 87, 114, 3.8], [244, 0, CZ, 88, 115, 4], [220, 2, CZ, 87, 113, 4], [200, 12, 436, 83, 107, 3.8], [184, 40, 426, 74, 97, 3.4], [166, 88, 411, 61, 82, 3.2], [143, 136, 399, 51, 69, 3], [108, 178, 391, 43, 64, 3], [60, 204, 388, 38, 62, 3], [0, 213, 388, 36.5, 62, 3], [-60, 209, 390, 37, 62, 3], [-110, 201, 390, 41, 62, 3.2], [-150, 196, 390, 45, 60, 3.4], [-170, 195, 390, 43, 57, 3.2], [-177, 195, 390, 35, 48, 3]];
+    const kes = [[314, 0, CZ, 30, 30, 2], [310, 0, CZ, 40, 42, 2.1], [303, 0, CZ + 4, 58, 80, 2.6], [290, 0, CZ + 6, 72, 98, 2.9], [268, 0, CZ + 6, 79, 107, 3.1], [244, 0, CZ + 5, 81, 110, 3.3], [220, 2, CZ + 3, 83, 111, 3.6], [200, 12, 436, 83, 107, 3.8], [184, 40, 426, 74, 97, 3.4], [166, 88, 411, 61, 82, 3.2], [143, 136, 399, 51, 69, 3], [108, 178, 391, 43, 64, 3], [60, 204, 388, 38, 62, 3], [0, 213, 388, 36.5, 62, 3], [-60, 209, 390, 37, 62, 3], [-110, 201, 390, 41, 62, 3.2], [-150, 196, 390, 45, 60, 3.4], [-170, 195, 390, 43, 57, 3.2], [-177, 195, 390, 35, 48, 3]];
     tk.push(kati(sik(kes, 54).map(k => superH(k, 0, 40))), kati(sik(kes.slice(1, -1), 22).map(k => superH(k, 4.5, 24)), { ters: true }));
     // iki yarıyı birleştiren çevresel kaynak dudağı
-    for (const [y, d] of [[241, 4], [234, 3]]) tk.push(kati([-1, 1].map(q => superH([y + q * 2.2, 1, CZ, 88 + d, 115 + d, 4], 0, 56)), { crease: .5 }));
+    for (const [y, d] of [[241, 4], [234, 3]]) tk.push(kati([-1, 1].map(q => superH([y + q * 2.2, 1, CZ + 4.6, 81.6 + d, 110.4 + d, 3.36], 0, 56)), { crease: .5 }));
     // yan yüzde boyuna kalıp kaburgaları
     for (const z of [352, 392, 430]) tk.push(G.kab([[238, 70, z], [247, 20, z], [247, -40, z], [241, -100, z]], 3, 4, [1, .05, 0]));
     // boğaz, yayvan lastik huni (kapağın deliğini doldurur) ve tırtıklı kapak
@@ -183,22 +185,22 @@ export function build({ THREE, S, K, G, M, CYL, app, reg, mesh }) {
     const lob = (R, a) => Array.from({ length: 168 }, (_, i) => { const f = i / 168 * TAU, r = R - a * Math.max(0, Math.cos(f * 14)) ** 2; return [r * Math.cos(f), CZ + r * Math.sin(f)]; });
     al.push(levha(lob(40, 3), 334, 351, { bevel: 2.8 }), G.at(G.lathe([[0, 350], [35, 350], [35, 351.6], [32.5, 353.6], [0, 354.2]], 48), 0, 0, CZ)); mk.push(G.at(G.text('FERRARI', 5.4, .5), 0, 354, CZ, -Math.PI / 2));
     // öne bakan üç ağız, soldaki dördüncü (0026)
-    for (const [x, r] of [[42, 13], [0, 8.5], [-42, 13]]) tk.push(G.ring([x, 264, 330], [x, 264, 312], r, r * .7), G.ring([x, 264, 316], [x, 264, 313], r + 2, r * .7)); tk.push(G.ring([-84, 270, 448], [-104, 272, 448], 13, 9));
+    for (const [x, r] of [[42, 13], [0, 8.5], [-42, 13]]) tk.push(G.ring([x, 264, 352], [x, 264, 312], r, r * .7), G.ring([x, 264, 316], [x, 264, 313], r + 2, r * .7)); tk.push(G.ring([-76, 270, 448], [-104, 272, 448], 13, 9));
     // alt uç: süzgeçli döküm ağız ve motora dönen boru
     { const x = 195, z = 390; al.push(G.at(G.lathe([[0, -222], [22, -220], [37, -206], [43, -190], [50, -188], [50, -178], [0, -178]], 36), x, 0, z)); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + .3; cv.push(G.bolt([x + 46 * Math.cos(a), -188, z + 46 * Math.sin(a)], [0, -1, 0], 6)); }
       cv.push(G.bolt([x, -222, z], [0, -1, 0], 14)); al.push(G.boru([[x, -200, z - 30], [x, -200, z - 62], [x - 3, -196, z - 96], [x - 8, -182, z - 128]], 17, 14, { seg: 20, rad: 18, icSeg: 6 }), G.at(G.lathe([[17, -3], [27, -3], [27, 3], [17, 3]], 24, true), x, -200, z - 46, Math.PI / 2)); }
-    ekle({ id: 'yag_tanki', ad: 'Kuru karter yağ tankı', layer: 'yag', guven: 'cizim', patla: [60, 150, 260], bilgi: 'Motorun arkasındaki uzun siyah plastik tank: üstü geniş, sağ yandan volan yuvasının yanından alta iner. Biçimi çizim 0058 ve 0026’dan; alt yarının motora göre yeri tahmin.' }, [[H.blackCrackle, tk], [H.black, mk], [H.rubber, hr], [H.aluMach, al], [H.celik, cv]]);
+    ekle({ id: 'yag_tanki', ad: 'Kuru karter yağ tankı', layer: 'yag', guven: 'cizim', patla: [60, 150, 260], bilgi: 'Motorun arkasındaki uzun siyah plastik tank: üstü geniş, sağ yandan volan yuvasının yanından alta iner. Biçimi çizim 0058 ve 0026’dan; alt yarının motora göre yeri tahmin.' }, [[H.blackCrackle, tk], [H.black, mk], [H.rubber, hr], [H.saten, al], [H.celik, cv]]);
   }
 
   // ================= KARBON KAPAK (fotoğraf) =================
   {
     const NA = 60, NZ = 84, TH = 4, Z0 = 222, Z1 = 577, RD = 61;
-    const W = [[222, 51], [258, 55], [300, 62], [345, 73], [400, 87], [440, 94], [500, 101], [548, 105], [577, 102]], T = [[222, 409], [250, 398], [300, 371], [345, 349], [390, 337], [440, 331], [505, 327], [548, 319], [577, 300]], Bt = [[222, 348], [258, 326], [300, 296], [345, 264], [400, 246], [540, 238], [577, 247]];
+    const W = [[222, 51], [258, 55], [300, 62], [345, 73], [400, 87], [440, 94], [500, 101], [548, 105], [577, 102]], T = [[222, 409], [250, 398], [300, 371], [345, 349], [390, 337], [440, 331], [505, 327], [548, 321], [577, 311]], Bt = [[222, 348], [258, 326], [300, 296], [345, 264], [400, 246], [540, 238], [577, 247]];
     const son = x => Z1 - 32 * sm((44 - Math.abs(x)) / 11);
     const yuz = (x, z, w, q) => { const bot = tablo(Bt, z); let y = bot + (tablo(T, z) - bot) * Math.max(0, 1 - q ** 4.6) ** .36;
       const dx = Math.abs(x), dz = z - CZ, r = Math.hypot(dx, dz), a = Math.atan2(dz, dx) / D;                                                   // deliğin iki yanındaki damla biçimli oyuk
       y -= 10 * Math.exp(-(((r - 74) / 7.5) ** 4)) * sm((a + 38) / 30) * sm((52 - a) / 34); y += 2.4 * Math.exp(-(((r - RD - 2) / 5) ** 2));
-      y += 5.5 * Math.exp(-(((dx - 28 - Math.max(0, z - 320) * .16) / 5) ** 2)) * sm((z - 262) / 22) * sm((392 - z) / 40);                       // plakanın iki yanındaki sırt
+      y += 3.2 * Math.exp(-(((dx - 28 - Math.max(0, z - 320) * .16) / 5) ** 2)) * sm((z - 262) / 22) * sm((392 - z) / 40);                       // plakanın iki yanındaki sırt
       y -= 4 * sm((26 - dx) / 5) * sm((z - 284) / 6) * sm((336 - z) / 6); return y; };
     const P = [], I = [], id = (k, i, j) => (k * (NZ + 1) + i) * (NA + 1) + j, pt = (i, j, k) => { let a = j / NA * 2 - 1; a = Math.sign(a) * (1 - (1 - Math.abs(a)) ** 1.7); const z = Z0 + (son(a * 100) - Z0) * i / NZ, w = tablo(W, z), q = Math.abs(a), x = a * w; return [a * (w - k * TH), Math.max(yuz(x, z, w, q) - k * TH * (1 - q ** 12), tablo(Bt, z)), z]; };
     for (const k of [0, 1]) for (let i = 0; i <= NZ; i++) for (let j = 0; j <= NA; j++) P.push(...pt(i, j, k));
@@ -211,6 +213,8 @@ export function build({ THREE, S, K, G, M, CYL, app, reg, mesh }) {
     { const c = new THREE.CatmullRomCurve3(Array.from({ length: 44 }, (_, i) => { const a = i / 44 * TAU, x = (RD + .4) * Math.cos(a), z = CZ + (RD + .4) * Math.sin(a); return V(x, yy(x, z) - 2, z); }), true); kb.push(G.pipe(c, 2.6, 0, { seg: 84, rad: 8, closed: true })); }
     // ön kemerin parlak kalın kenarı
     kb.push(G.pipe(Array.from({ length: 21 }, (_, i) => { const p = pt(0, Math.round(i / 20 * NA), 0); return V(p[0], p[1] - 1.6, p[2] + .5); }), 3, 0, { seg: 44, rad: 8 }));
+    // arka ve yan kenarların kıvrık dudağı
+    kb.push(G.pipe(Array.from({ length: NA + 1 }, (_, j) => { const p = pt(NZ, j, 0); return V(p[0], p[1] - 1.4, p[2] - .6); }), 2.2, 0, { seg: 150, rad: 7 })); for (const j of [0, NA]) kb.push(G.pipe(Array.from({ length: 22 }, (_, i) => { const p = pt(i * 4, j, 0); return V(p[0] - Math.sign(p[0]) * .8, p[1], p[2]); }), 2.2, 0, { seg: 50, rad: 7 }));
     // boş plaka (gerçeğinde amblem var; çizilmedi)
     { const e = Math.atan2(yy(0, 292) - yy(0, 330), 38), y = yy(0, 311); al.push(G.at(G.rbox(46, 5, 47, 3, 2), 0, y + .4, 311, e)); mk.push(G.at(G.rbox(42, 3.4, 43, 2, 2), 0, y + 2.2, 311 + .6, e)); }
     for (const q of [-1, 1]) for (const z of [388, 552]) { const w = tablo(W, z), y = tablo(Bt, z) + 12; al.push(G.cyl([q * (w - 2), y, z], [q * (w + 1.6), y, z], 8, 7.4, 16), inbus([q * (w + 1.6), y, z], [q, 0, 0], 6)); }

@@ -288,6 +288,7 @@ export function createMaterials(maxAniso = 8) {
     tapa: P('#b3161c', 0.0, 0.34, POLI),                                      // nakliye tapası (açık hortum ağzı)
     oluklu: P('#1d1f22', 0.0, 0.48, [D.oluk, 'uv', 1, 0, 1, 0, 0]),           // kıvrımlı kablo kılıfı
     kaynakAlu: P('#c2c5c8', 1, 0.36, [D.kaynak, 'uv', 1, .05, .8, 0, 0]),
+    saten: P('#b4b7bb', 1, 0.45, KUM_INCE),                                    // eloksallı saten alüminyum (yağ dolum kapağı, fotoğraf)
     delikli: P('#2b2d30', 0.0, 0.40, [D.delik, 'uv', .8, .05, 1, 0, .06], { uv: [100 / 26, 100 / 26] }),
     petek: P('#c4c7cb', 1, 0.46, [D.petek, 'uv', .9, .1, 1, 0, .06], { uv: [100 / 52, 100 / 52] }),
     toz: P('#1b1d21', 0.0, 0.40, [D.kum, 16, .22, .08, .2, .05, .08]),         // elektrostatik toz boya (sehpa)
