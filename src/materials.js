@@ -167,6 +167,12 @@ function petekDokusu(aniso) {
     else { const zz = Math.abs(((x / dal + 8) % 1) * 2 - 1), e = Math.abs(zz - f) * dal * .5, e2 = Math.min(e, 99), cen = Math.min(1, Math.max(0, 1.5 - e2 / 1.9)), kivrim = Math.exp(-(e2 * e2) / 60) * .5, lo = ((sy / 5 | 0) & 1) * .12; H[i] = cen * .5; A[i] = Math.max(.12 + kivrim * .42 + lo * kivrim, cen); B[i] = .5 + cen * .2; } } }
   return paketle(H, B, A, w, w, px, aniso);
 }
+// 7b) Delikli sac: şaşırtmalı yuvarlak delikler, adım 6,5 mm, delik 3 mm (karo 26 mm; ölçü çizim 0019'dan gözle, tahmin)
+function delikDokusu(aniso) {
+  const w = 256, px = 26 / w, H = new Float32Array(w * w), A = new Float32Array(w * w), B = new Float32Array(w * w), a = w / 4, sy = w / 8 * 1.0;
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const s = Math.floor(y / sy), cy = (s + .5) * sy, cx = (Math.round((x - (s & 1) * a / 2) / a) * a) + (s & 1) * a / 2, r = Math.hypot(x - cx, (y - cy)) * px, k = Math.min(1, Math.max(0, (r - 1.15) / .28)), i = y * w + x; H[i] = k * .35; A[i] = .04 + .96 * k; B[i] = .5; }
+  return paketle(H, B, A, w, w, px, aniso);
+}
 // 8) Döküm kabartma yazı atlası (512x512, 0.21 mm/px): kum tanesi üstüne kabarık harf. Kalıp tarihi saati dahil.
 export const YAZI = { ad: [0, 0, 512, 104], hacim: [0, 104, 512, 66], parca: [0, 170, 512, 66], alasim: [0, 236, 330, 60], sira: [0, 296, 330, 56], saat: [336, 240, 168, 168], inc: [0, 352, 330, 56], no: [0, 408, 330, 56], ok: [336, 412, 168, 96], kisa: [0, 464, 330, 48] };
 function yaziDokusu(aniso) {
@@ -210,7 +216,7 @@ function inconelTonu(aniso) {
 
 export function createMaterials(maxAniso = 8) {
   const an = Math.max(1, Math.min(8, maxAniso || 8));
-  const D = { kum: kumDokusu(an), kirisik: kirisikDokusu(an), firca: fircaDokusu(an), karbon: karbonDokusu(an), kabartma: kabartmaDokusu(an), hon: honDokusu(an), kaynak: kaynakDokusu(an), yazi: yaziDokusu(an), petek: petekDokusu(an), oluk: olukDokusu(an) };
+  const D = { kum: kumDokusu(an), kirisik: kirisikDokusu(an), firca: fircaDokusu(an), karbon: karbonDokusu(an), kabartma: kabartmaDokusu(an), hon: honDokusu(an), kaynak: kaynakDokusu(an), yazi: yaziDokusu(an), petek: petekDokusu(an), delik: delikDokusu(an), oluk: olukDokusu(an) };
   const inconelMap = inconelTonu(an);
   // Detay tarifi: [doku, karo mm (kutu) | 'uv' tekrar, normal gücü, pürüz genliği, çukur gücü, geniş ton lekesi, geniş pürüz lekesi]
   const KUM = [D.kum, 46, .34, .08, .62, .10, .08], KUM_INCE = [D.kum, 30, .24, .07, .5, .07, .08], FIRCA = [D.firca, 50, .85, .16, 0, .05, .10], POLI = [D.kum, 21, .34, .10, .25, .05, .10], KIR = [D.kirisik, 24, .95, .36, 1, .10, .08];
@@ -282,6 +288,7 @@ export function createMaterials(maxAniso = 8) {
     tapa: P('#b3161c', 0.0, 0.34, POLI),                                      // nakliye tapası (açık hortum ağzı)
     oluklu: P('#1d1f22', 0.0, 0.48, [D.oluk, 'uv', 1, 0, 1, 0, 0]),           // kıvrımlı kablo kılıfı
     kaynakAlu: P('#c2c5c8', 1, 0.36, [D.kaynak, 'uv', 1, .05, .8, 0, 0]),
+    delikli: P('#2b2d30', 0.0, 0.40, [D.delik, 'uv', .8, .05, 1, 0, .06], { uv: [100 / 26, 100 / 26] }),
     petek: P('#c4c7cb', 1, 0.46, [D.petek, 'uv', .9, .1, 1, 0, .06], { uv: [100 / 52, 100 / 52] }),
     toz: P('#1b1d21', 0.0, 0.40, [D.kum, 16, .22, .08, .2, .05, .08]),         // elektrostatik toz boya (sehpa)
     yazi: P('#b4b7ba', 1, 0.53, [D.yazi, 'uv', .95, 0, .8, 0, 0], { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }),

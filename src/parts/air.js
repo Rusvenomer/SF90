@@ -1,4 +1,4 @@
-// HAVA YOLU: emme plenumları, runner'lar, kelebekler, şarj boruları, intercooler, filtre, eşit boylu Inconel egzoz, katalizör, egzoz uçları, turbolar.
+// HAVA YOLU (plenum ve kelebek: vadi.js): şarj boruları, intercooler, filtre, eşit boylu Inconel egzoz, katalizör, egzoz uçları, turbolar.
 import { hacimBagla } from '../hacim.js';
 import { KAYNAK_U, YAZI, ETIKET } from '../materials.js';
 // Sağ/sol: x koordinatı s = K.out(bank) ile çarpılır (ayna ölçeği yok).
@@ -66,70 +66,13 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
   const kaynaklar = (c, r, us = KAYNAK_U) => us.map(u => G.kaynak(c.getPointAt(u), c.getTangentAt(u), r));
   // Kalıplanmış konnektör: gövde, kilit dili, kablo körüğü. p tabanda, n dışa.
   const fis = (p, n, up, [w, h, d] = [20, 14, 22], kor = 1) => { const l = [G.rbox(w, h, d, 2.2), G.at(G.rbox(w * .42, 3, d * .62, 1), 0, h / 2 + 1, -1), G.at(G.rbox(w + 2.4, h + 2.4, 3, 1.2), 0, 0, -d * .22)]; if (kor) l.push(G.at(G.cyl([0, 0, 0], [0, 0, 9], Math.min(w, h) * .40, Math.min(w, h) * .30, 12), 0, 0, d / 2 - .5)); const g = G.merge(l); g.translate(0, 0, d / 2); return G.yasla(g, p, n, up); };
-  const rotors = [], throttles = [], wg = [];
+  const rotors = [], wg = [];
   const flow = { hava: [], sarj: [], emme: [], egzoz: [], cikis: [] };
   const fc = (list, pts, bank, cyl) => { const c = curve(pts); c.bank = bank; if (cyl !== undefined) c.cyl = cyl; list.push(c); return c; };
 
   for (const b of [0, 1]) {
     const s = K.out(b), cyls = CYL.filter(c => c.bank === b);
     const P = (x, y, z) => V(s * x, y, z);
-
-    // ================= PLENUM (mat karbon) =================
-    {
-      const carbon = [], alu = [], lip = [], harf = [];
-      const zs = [-235, -233, -228, -218, -200, -170, -130, -80, -30, 20, 70, 120, 160, 190, 212, 226, 232, 235];
-      const sec = (z, inset) => {
-        const t = Math.max(0, (Math.abs(z) - 190) / 45), k = 1 - .2 * t * t * t, rear = Math.max(0, (z - 120) / 115);
-        const x0 = 20 + 16 * rear * rear, x1 = 118 - 14 * rear - (z < -150 ? 4 * (-150 - z) / 85 : 0), drop = 22 * rear * rear;
-        const c = curve([[x0 + 7, 275, 0], [62, 266, 0], [96, 277, 0], [x1 - 2, 305, 0], [x1, 332, 0], [x1 - 6, 362, 0], [99, 376, 0], [90, 380, 0], [70, 380.5, 0], [50, 380, 0], [42, 377, 0], [x0 + 10, 362, 0], [x0, 340, 0], [x0, 298, 0]]); c.closed = true;
-        const p = c.getPoints(56).slice(0, 56).map(q => V(68 + (q.x - 68) * k, 325 + (q.y - 325) * k - drop * Math.max(0, (q.y - 300) / 80), z));
-        if (!inset) return p.map(q => V(s * q.x, q.y, q.z));
-        let A = 0; p.forEach((q, i) => { const r = p[(i + 1) % p.length]; A += q.x * r.y - r.x * q.y; });
-        return p.map((q, i) => { const a = p[(i + 55) % 56], c2 = p[(i + 1) % 56], tx = c2.x - a.x, ty = c2.y - a.y, l = Math.hypot(tx, ty) || 1, sg = A > 0 ? 1 : -1; return V(s * (q.x - sg * ty / l * inset), q.y + sg * tx / l * inset, z); });
-      };
-      const zi = zs.map(z => Math.max(-231, Math.min(231, z))).filter((z, i, a) => z !== a[i - 1]);
-      carbon.push(box(shell(zs.map(z => sec(z, 0)), zi.map(z => sec(z, 4)))));
-      // birleşim dudağı + kapak cıvataları (dış ve iç kenar)
-      const edge = (i, off) => zs.slice(1, -1).map(z => { const q = sec(z, 0)[i]; return V(q.x + s * off, q.y, q.z); });
-      for (const [i, off] of [[14, 0], [52, -1]]) lip.push(G.pipe(curve(edge(i, off)), 4.2, 0, { seg: 36, rad: 8 }));
-      for (let z = -205; z <= 205; z += 68.3) { const q = sec(z, 0)[14]; lip.push(box(G.cyl([q.x - s * 4, q.y, z], [q.x + s * 8, q.y, z], 7.5, 7.5, 16))); alu.push(G.bolt([q.x + s * 8, q.y, z], [s, 0, 0], 6, { hex: false })); }
-      // üst yüzde yazı yatağının iki yanında fitil
-      for (const x of [47, 93]) carbon.push(box(G.pipe([P(x, 378.5, -205), P(x, 380, -150), P(x, 380, 110), P(x, 376, 160)], 2.6, 0, { seg: 40, rad: 8 })));
-      const tx = G.text('FERRARI', 33, 5.5); tx.applyMatrix4(new THREE.Matrix4().makeBasis(V(0, 0, -1), V(-1, 0, 0), V(0, 1, 0))); tx.translate(s * 70, 378.6, -20); harf.push(tx);
-      if (!b) { // ortadaki daralan omurga: arkada yağ tankı kapağına (0,380,250) bağlanır
-        const spz = [-250, -246, -225, -170, -80, 20, 110, 180, 225, 249.6];
-        const spine = (z, in_) => { const t = (z + 250) / 500, w = lerp(17.5, 13, Math.sin(Math.PI * t)) + Math.max(0, t - .8) * 60 - in_, top = lerp(352, 380, Math.min(1, t * 1.6)) - in_, bot = 318 + in_;
-          const c = curve([[-w, bot, 0], [0, bot - 3, 0], [w, bot, 0], [w, top - 12, 0], [w * .6, top - 3, 0], [3, top - 1, 0], [0, top + 3, 0], [-3, top - 1, 0], [-w * .6, top - 3, 0], [-w, top - 12, 0]]); c.closed = true; return c.getPoints(40).slice(0, 40).map(q => V(q.x, q.y, z)); };
-        carbon.push(box(shell(spz.map(z => spine(z, 0)), spz.map(z => spine(Math.max(-246, Math.min(245.6, z)), 3)))));
-      }
-      group({ id: 'plenum', ad: 'Emme plenumu', layer: 'emme', guven: 'foto', patla: [s * 40, 260, 0], bilgi: 'Mat karbon kapaklı uzun emme plenumu; V’nin içinde durur ve her silindire eşit, çok kısa birer emme borusu verir.' },
-        [[H.carbonMatt, carbon], [H.aluMach, alu], [H.plastic, lip], [M.h.celik, harf]]);
-    }
-
-    // ================= RUNNER + KELEBEK =================
-    {
-      const alu = [], pl = [], disk = [], pb = [];
-      for (const c of cyls) {
-        const z = c.z, n = V(-s * Math.SQRT1_2, Math.SQRT1_2, 0), port = P(127.3, 243.3, z), side = V(s * Math.SQRT1_2, Math.SQRT1_2, 0);
-        const rc = curve([P(74, 312, z), P(91, 281, z), P(110, 260.5, z), port.clone().addScaledVector(n, .2)]);
-        alu.push(box(G.pipe(rc, t => 29 - 4 * Math.min(1, t * 1.8), 22, { seg: 14, rad: 18 })));
-        alu.push(box(G.pipe(curve([rc.getPointAt(.36), rc.getPointAt(.44), rc.getPointAt(.52)]), 29, 24, { seg: 3, rad: 18 })));
-        const at = (p, k) => p.clone().addScaledVector(n, k);
-        alu.push(portFlange(port, n, 27, 33.5, 20, 25, 22.2, 5)); pb.push(flangeBolts(port, n, 20, 25));
-        // boru üstünde döküm kaburga
-        alu.push(box(G.pipe(curve([rc.getPointAt(.1).addScaledVector(side, 24), rc.getPointAt(.5).addScaledVector(side, 24), rc.getPointAt(.85).addScaledVector(side, 24)]), 3, 0, { seg: 8, rad: 6 })));
-        fc(flow.emme, [P(66, 325, z * .7), P(76, 305, z), rc.getPointAt(.5), port, P(143, 215, z), P(146.5, 188, z), P(146, 172, z)], b, c.i);
-      }
-      // elektronik gaz kelebeği
-      const x = 66, y = 325, q = (z0, z1, ro, ri) => lz([[ri, z0], [ro, z0], [ro, z1], [ri, z1]], 48, s * x, y);
-      alu.push(box(q(-306, -263, 41, 35)), box(q(-308, -300, 46, 35)), box(q(-269, -261, 46, 35)), box(q(-262, -228, 39, 35)));
-      for (let a = 45; a < 360; a += 90) alu.push(G.bolt([s * x + 43 * Math.cos(a * D), y + 43 * Math.sin(a * D), -308], [0, 0, -1], 5.5, { hex: false }));
-      pl.push(box(G.at(G.rbox(26, 62, 40, 7), s * (x + 52), y - 6, -284)), box(G.cyl([s * (x + 62), y - 20, -284], [s * (x + 76), y - 20, -284], 11, 11, 20)), box(G.cyl([s * (x - 45), y, -284], [s * (x - 36), y, -284], 9, 9, 16)), box(G.at(G.rbox(18, 16, 24, 3), s * (x + 52), y + 32, -284)));
-      const d = lz([[0, -1.3], [34.4, -.6], [34.4, .6], [0, 1.3]], 48); disk.push(d, G.cyl([-37, 0, 0], [37, 0, 0], 4.2, 4.2, 14), G.at(G.cyl([0, 0, -3], [0, 0, 3], 8, 8, 16), 0, 0, 0));
-      const g = group({ id: 'kelebek', ad: 'Emme boruları ve gaz kelebeği', layer: 'emme', guven: 'tahmin', patla: [s * 90, 150, -60], bilgi: 'Kafa emme portlarına (Ø44) giden kısa borular ve elektronik kumandalı gaz kelebeği; kelebek açıklığı yüke göre değişir.' },
-        [[H.alu, alu], [H.plastic, pl], [M.bolt, pb]]);
-      const tm = mesh(G.merge(disk), M.aluMach); tm.userData.hareketli = true; tm.position.set(s * x, y, -284); g.add(tm); throttles.push(tm);
-    }
 
     // ================= ŞARJ HAVASI: borular + intercooler + BOV =================
     const cOut = curve([P(398, -24.5, 85), P(432, -26, 85), P(495, -26, 80), P(545, -6, 62), P(560, 26, 30), P(560, 38, 4), P(560, 40, -16)]);
@@ -166,7 +109,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       rub.push(G.pipe([e(40), e(40).add(P(44, 8, 6)), P(392, 262, -330), P(425, 262, -270), P(440, 275, -235)], 11, 8, { seg: 28, rad: 10 }));
       group({ id: 'sarj', ad: 'Şarj havası boruları ve intercooler', layer: 'emme', guven: 'tahmin', patla: [s * 260, 40, -130], bilgi: 'Kompresörden çıkan sıcak basınçlı hava yandaki hava-hava intercooler’da soğutulup kelebeğe gider; blow-off valfi gaz kesilince basıncı boşaltır.' },
         [[H.boru, bor], [H.alu, alu], [H.aluDark, dark], [H.rubber, rub], [H.aluMach, clamp], [H.petek, pet], [H.kaynakAlu, kay], [H.yazi, yz], [H.plastic, blk]]);
-      fc(flow.sarj, [...cOut.getSpacedPoints(10), P(560, 45, -55), P(560, 58, -150), P(560, 62, -250), ...cIn.getSpacedPoints(16), P(66, 325, -262), P(66, 325, -200), P(68, 325, -60)], b);
+      fc(flow.sarj, [...cOut.getSpacedPoints(10), P(560, 45, -55), P(560, 58, -150), P(560, 62, -250), ...cIn.getSpacedPoints(16)], b);
     }
 
     // ================= HAVA FİLTRESİ KUTUSU + EMİŞ BORUSU =================
@@ -355,8 +298,6 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
 
   const Z = V(0, 0, 1);
   function update(st) {
-    const ang = (6 + 78 * st.load) * D;
-    for (const t of throttles) t.rotation.x = ang;
     for (const r of rotors) r.rotor.rotation.z = r.s * st.turboAngle * D;
     const open = Math.min(1, Math.max(0, st.boost / 1.35)) * .65;
     for (const w of wg) {

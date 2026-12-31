@@ -52,7 +52,7 @@ const SEALED_OCCLUDERS = {
 };
 
 export async function createApp(host, {
-  mods = ['block', 'crank', 'timing', 'mgu', 'heads', 'air'],
+  mods = ['block', 'crank', 'timing', 'mgu', 'heads', 'air', 'vadi'],
   onProgress = () => {},
   preserve = false,
   pixelRatio,
