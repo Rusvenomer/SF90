@@ -22,7 +22,7 @@ export const S = {
   PORT_I: { u: -82, v: 262, r: 22 }, PORT_E: { u: 82, v: 255, r: 19 },
   CHAIN_Z0: 250, CHAIN_Z1: 300, FLY_Z0: 305, FLY_Z1: 325, MGU_Z0: 330, MGU_Z1: 410, GEAR_Z0: 410,
   // Turbo yerleşimi (sağ taraf, x dışa): çizim 0027, 0028, 0052, 0056 birlikte çözüldü (bkz. OLCU). Sol giriş ve basma ucu ayrı.
-  TURBO: { cikis: [452, 110, 300], icAci: 16, girisSag: [386, 78, 172], girisSol: [422, 168, 172], basmaSag: [692, 50, 70], basmaSol: [675, 55, 45] },
+  TURBO: { cikis: [452, 110, 300], icAci: 16, girisSag: [386, 78, 172], girisSol: [432, 160, 172], basmaSag: [692, 50, 70], basmaSol: [675, 55, 45] },
   // Supap zamanlaması (derece, ateşleme ÜÖN'ünden itibaren 0..720) - tahmin
   VT: { EVO: 130, EVC: 375, IVO: 345, IVC: 590, exp: 1.7 },
   FIRE_ORDER: [1, 5, 3, 7, 4, 8, 2, 6],

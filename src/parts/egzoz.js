@@ -66,7 +66,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
     // ================= MANİFOLD: dört kısa flanş, öne dönüp U yapan borular, tek yuvarlak flanş (0027/1) =================
     const zp = cyls.map(c => c.z), P0 = z => [[238.3, 122.3, z], [258, 102.6, z]];
     const yol = sol ? {
-      a3: [...P0(zp[2]), [290, 97, 58], [336, 130, 36], [376, 166, 26], [400, 180, 52], [386, 186, 96], [357, 184, 138], [354, 179, 170], geri(FA, 26), FA],
+      a3: [...P0(zp[2]), [290, 97, 58], [336, 130, 36], [376, 166, 26], [400, 180, 52], [386, 186, 96], [357, 184, 138], geri(FA, 28), FA],
       a2: [...P0(zp[1]), [290, 97, -46], [326, 120, -70], [356, 152, -68], [390, 168, -34], [420, 166, 0], [420, 172, 42], [386, 186, 96]],
       b4: [...P0(zp[3]), [290, 97, 162], [330, 118, 132], [360, 140, 92], [376, 134, 54], [382, 112, 42], [388, 108, 70], [386, 130, 108], [388, 158, 134], geri(FB, 22), FB],
       b1: [...P0(zp[0]), [290, 97, -146], [336, 122, -138], [378, 148, -104], [414, 142, -62], [430, 112, -14], [416, 98, 36], [388, 108, 70]],
@@ -76,7 +76,9 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       b4: [...P0(zp[3]), [290, 97, 141], [332, 120, 110], [365, 142, 68], [380, 130, 30], [376, 102, 16], [365, 78, 42], [356, 67, 84], [346, 68, 120], geri(FB, 24), FB],
       b1: [...P0(zp[0]), [290, 97, -168], [336, 122, -160], [378, 148, -126], [414, 142, -84], [428, 112, -34], [412, 84, 18], [386, 68, 56], [356, 67, 84]],
     };
-    const Y = Object.fromEntries(Object.entries(yol).map(([k, p]) => [k, egri(p)]));
+    // bobinler (0021) kapağın egzoz yanında u 134'e, v 341'e iner: boruların o bölgeden geçen noktaları banka eksenine dik dışarı alınır (sıra bozulmadan), kalkan araya sığar
+    const uc = q => q.isVector3, bobinden = q => { if (uc(q)) return q; const u = (q[0] - q[1]) * Math.SQRT1_2, v = (q[0] + q[1]) * Math.SQRT1_2, w = yum(285, 322, v), u1 = u >= 200 ? u : lerp(172, 200, Math.max(0, (u - 144) / 56)), n = lerp(u, u1, w); return [(n + v) * Math.SQRT1_2, (v - n) * Math.SQRT1_2, q[2]]; };
+    const Y = Object.fromEntries(Object.entries(yol).map(([k, p]) => [k, egri(p.map(bobinden))]));
     {
       const inc = [], fl = [], bolts = [], kay = [], nK = V(Math.SQRT1_2, -Math.SQRT1_2, 0), up = V(Math.SQRT1_2, Math.SQRT1_2, 0);
       for (const [k, c] of Object.entries(Y)) { const ana = k[0] === 'a' ? k === 'a3' : k === 'b4', L = c.getLength();
@@ -103,16 +105,21 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
 
     // ================= MANİFOLD KABUĞU (0027/10): preslenmiş, kabartmalı alüminyum =================
     {
-      const KS = sol ? [[238, [[246, 160], [262, 166], [284, 164], [304, 154], [320, 140], [330, 126], [334, 112]]], [196, [[262, 178], [284, 192], [310, 200], [334, 203], [352, 203], [366, 201], [376, 198]]], [136, [[284, 188], [310, 206], [338, 214], [364, 216], [386, 215], [402, 211], [412, 205]]], [74, [[296, 192], [324, 210], [360, 217], [396, 215], [424, 206], [440, 192], [446, 176]]]]
+      const KS = sol ? [[230, [[246, 160], [262, 166], [284, 164], [304, 154], [320, 140], [330, 126], [334, 112]]], [196, [[262, 178], [284, 192], [310, 200], [334, 203], [352, 203], [366, 201], [376, 198]], [[141, 376], [142.5, 400], [143, 417], [146, 424], [150, 428]]], [136, [[284, 188], [310, 206], [338, 214], [364, 216], [386, 215], [402, 211], [412, 205]], [[141, 372], [142.5, 400], [144, 421], [149, 430], [155, 434]]], [74, [[296, 192], [324, 210], [360, 217], [396, 215], [424, 206], [440, 192], [446, 176]]]]
         : [[216, [[246, 158], [262, 163], [283, 158], [303, 142], [318, 120], [326, 100], [328, 84]]], [170, [[262, 172], [285, 181], [315, 180], [345, 167], [366, 147], [378, 126], [382, 110]]], [112, [[285, 184], [312, 196], [345, 199], [378, 190], [400, 172], [410, 154], [413, 140]]], [56, [[296, 190], [325, 204], [362, 208], [398, 201], [424, 184], [437, 162], [441, 142]]]];
-      KS.push(...[[8, [[300, 192], [332, 208], [375, 212], [420, 203], [452, 180], [468, 144], [470, 106]]], [-60, [[300, 192], [335, 207], [380, 210], [428, 199], [460, 170], [476, 122], [471, 70]]], [-126, [[300, 190], [332, 203], [374, 204], [420, 191], [452, 160], [467, 110], [460, 54]]], [-174, [[298, 182], [325, 192], [360, 190], [402, 175], [432, 144], [447, 98], [442, 52]]], [-200, [[296, 160], [315, 167], [340, 164], [372, 150], [398, 122], [412, 88], [409, 56]]], [-209, [[294, 138], [305, 141], [322, 138], [346, 127], [366, 106], [378, 82], [377, 58]]]].map(([z, p]) => [z + dz, p]));
+      KS.push(...[[8, [[300, 192], [332, 208], [375, 212], [420, 203], [452, 180], [468, 144], [470, 106]]], [-60, [[300, 192], [335, 207], [380, 210], [428, 199], [460, 170], [476, 122], [471, 70]]], [-126, [[300, 190], [332, 203], [374, 204], [420, 191], [452, 160], [467, 110], [460, 54]]], [-174, [[298, 182], [325, 192], [360, 190], [402, 175], [432, 144], [447, 98], [442, 52]]], [-200, [[296, 160], [315, 167], [340, 164], [372, 150], [398, 122], [412, 88], [409, 56]]], [-209, [[294, 138], [305, 141], [322, 138], [346, 127], [366, 106], [378, 82], [377, 58]]]].map(([z, p]) => [z + dz, sol && z > -100 ? p.map(([x, y]) => [x - 7 * yum(430, 462, x), y]) : p]));
+      // iç kenar: önde ve ortada bobin ile boru arasına iner (u 141), arkada kapağın dudağının altında başlar; 7 noktaya yeniden bölünür
+      const UV = ([x, y]) => [(x - y) * Math.SQRT1_2, (x + y) * Math.SQRT1_2], XY = ([u, v]) => [(u + v) * Math.SQRT1_2, (v - u) * Math.SQRT1_2];
+      for (const k of KS) { const [z, p] = k, arka = z > 200, q = p.map(UV), c = egri(q.map(([u, v]) => [u, v, 0])).getSpacedPoints(80), u0 = arka ? 124 : z - dz < -190 ? 134 : 141, ilk = c.find(e => e.x >= (arka || z - dz < -190 ? u0 : 152)) ?? c[80];
+        const yeni = arka || z - dz < -190 ? [[u0, ilk.y]] : k[2] ?? [[141, Math.max(338, ilk.y - 58)], [142.5, Math.max(343, ilk.y - 24)]];
+        for (const e of q) if (e[0] > (arka || z - dz < -190 ? u0 + 6 : 156)) yeni.push(e); const e = egri(yeni.map(XY).map(([x, y]) => [x, y, z])); k[1] = [0, 1, 2, 3, 4, 5, 6].map(i => { const t = e.getPointAt(i / 6); return [t.x, t.y]; }); }
       const sut = KS[0][1].map((_, j) => egri(KS.map(([z, p]) => [p[j][0], p[j][1], z]))), n = 34, R = [];
       const kabur = [[.30, 7], [.47, 7], [.63, 7], [.79, 7]];
       for (let i = 0; i <= n; i++) { const u = i / n, c = egri(sut.map(q => q.getPoint(u))), sat = []; for (let j = 0; j <= 16; j++) { const w = j / 16, p = c.getPointAt(w), t = c.getTangentAt(w), nn = V(-t.y, t.x, 0).normalize();
-        let h = 0; for (const [k, g] of kabur) h += 4.2 * Math.exp(-(((u - k) * 430 / g) ** 2)) * yum(.10, .26, w) * yum(1, .86, w); h += 3.2 * yum(.15, .2, w) * yum(.02, .12, u) * yum(.95, .85, u); // enine pres kaburgaları ve boyuna basamak (0027)
+        let h = 0; for (const [k, g] of kabur) h += 4.2 * Math.exp(-(((u - k) * 430 / g) ** 2)) * yum(.26, .42, w) * yum(1, .86, w); h += 3.2 * yum(.15, .2, w) * yum(.02, .12, u) * yum(.95, .85, u); // enine pres kaburgaları ve boyuna basamak (0027)
         if (nn.y < 0 && Math.abs(nn.y) > Math.abs(nn.x)) nn.negate(); sat.push(p.addScaledVector(nn, h)); } R.push(sat); }
       const kab = [sac(R, 1.4)], pul = [], bas = [];
-      for (const [i, j] of [[2, 4], [2, 6], [11, 1], [13, 1], [22, 1], [24, 1], [28, 13], [32, 9]]) { const p = R[i][j], q = R[i + 1][j].clone().sub(R[i - 1][j]).cross(R[i][j + 1].clone().sub(R[i][j - 1])).normalize(); if (q.dot(p.clone().sub(V(350, 90, p.z))) < 0) q.negate(); pul.push(G.cyl(p.clone().addScaledVector(q, -1), p.clone().addScaledVector(q, 1.8), 9.5, 9.5, 12)); bas.push(civ(p.clone().addScaledVector(q, 1.8), q, 6)); }
+      for (const [i, j] of [[2, 11], [12, 6], [23, 6], [28, 13], [32, 9]]) { const p = R[i][j], q = R[i + 1][j].clone().sub(R[i - 1][j]).cross(R[i][j + 1].clone().sub(R[i][j - 1])).normalize(); if (q.dot(p.clone().sub(V(350, 90, p.z))) < 0) q.negate(); pul.push(G.cyl(p.clone().addScaledVector(q, -1), p.clone().addScaledVector(q, 1.8), 9.5, 9.5, 12)); bas.push(civ(p.clone().addScaledVector(q, 1.8), q, 6)); }
       grup({ id: 'manifold-kalkani', ad: 'Manifold ısı kalkanı', layer: 'egzoz', guven: 'cizim', patla: [330, 110, 0], bilgi: 'Manifoldun tamamını örten preslenmiş alüminyum kabuk (çizim 0027 parça 10, yeri 0052). Kabartmalı yüzeyi motor bölmesi fotoğrafındaki komşu kalkanlardan; bu kabuğun fotoğrafı yok.' }, [[H.shield, kab], [H.celik, pul], [M.bolt, bas]]);
     }
 
@@ -202,8 +209,8 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       { const cel = [], kil = [], pir = [], br = []; const hat = (pts, r, kilif) => { const c = egri(pts), L2 = c.getLength(); cel.push(G.pipe(c, r, 0, { seg: 30, rad: 7 })); for (const [u0, u1] of kilif) { const w = []; for (let i = 0; i <= 10; i++) w.push(c.getPointAt(lerp(u0, u1, i / 10))); { const g = G.pipe(egri(w), r + 2.8, 0, { seg: 18, rad: 8 }), q = g.attributes.uv, l = L2 * (u1 - u0) * .022; for (let i = 0; i < q.count; i++) q.setXY(i, q.getX(i) * l, q.getY(i) * .96); kil.push(g); } }
           for (const e of [0, 1]) { const p = c.getPointAt(e), d = c.getTangentAt(e).multiplyScalar(e ? -1 : 1), k = x => p.clone().addScaledVector(d, x); pir.push(G.cyl(k(0), k(13), r + 4.4, r + 4.4, 6), G.cyl(k(13), k(17), r + 2.6, r + 1.2, 12), G.cyl(k(-2), k(0), r + 5.4, r + 5.4, 18)); } return c; };
         // dördü de içe ve arkaya, motorun arka yanına iner (0028'de sağa-aşağı uzanan borular; 0052'de kabukla turbo arasındaki kılıflılar)
-        hat([W(0, 45, 173), W(0, 70, 173), ...(sol ? [W(4, 96, 172), [470, 236, 150], [408, 234, 194], [345, 198, 228]] : [W(-14, 90, 172), [440, 200, 166], [388, 193, 198], [334, 168, 228]]), [288, 134, 247], [250, 112, 258]], 4.5, [[.3, .8]]);
-        hat([W(-42, 12, 173), W(-58, 14, 175), ...(sol ? [[402, 98, 156], [372, 94, 200], [314, 86, 238]] : [[420, 166, 172], [372, 166, 210], [312, 126, 241]]), [262, 82, 254]], 5.5, [[.3, .8]]);
+        hat([W(0, 45, 173), W(0, 70, 173), ...(sol ? [W(4, 96, 172), [470, 236, 150], [410, 232, 194], [378, 184, 226], [328, 114, 249], [274, 88, 260]] : [W(-14, 90, 172), [440, 200, 166], [394, 190, 196], [362, 150, 226], [308, 106, 246], [262, 86, 258]])], 4.5, [[.3, .8]]);
+        hat([W(-42, 12, 173), W(-58, 14, 175), ...(sol ? [[402, 98, 156], [372, 90, 200], [318, 70, 238], [264, 58, 252]] : [[422, 158, 172], [376, 142, 206], [322, 92, 238], [268, 60, 252]])], 5.5, [[.3, .8]]);
         hat([W(-42, -10, 173), W(-58, -12, 176), [412, 34, 126], [370, 8, 152], [308, -8, 206], [240, -12, 240], [196, -14, 250]], 5.5, [[.34, .82]]);
         hat([W(0, -42, 173), W(0, -66, 173), W(-10, -90, 171), [440, -8, 166], [380, -40, 202], [290, -58, 234], [200, -62, 248]], 9, [[.3, .8]]);
         { const g = box(G.rbox(46, 8, 26, 4)); g.applyMatrix4(new THREE.Matrix4().makeTranslation(0, -44, -173)).applyMatrix4(MT); cel.push(g); for (const x of [-16, 16]) br.push(G.bolt(W(x, -48, 173), WY(0, -1, 0), 6)); }
