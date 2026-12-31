@@ -13,7 +13,7 @@ export function initView(app, fx, audio) {
   if (!app.flow) { flow.disabled = true; flow.parentElement.hidden = true; }
   $('#exr').addEventListener('input', e => { app.setExplode(e.target.value / 100); text($('#exv'), '%' + e.target.value); });
 
-  // stüdyo, render kalitesi ve ses kaynağı
+  // stüdyo, render kalitesi ve dinleme yeri
   const syncStudio = () => { document.documentElement.dataset.studio = app.studio; for (const b of $$('[data-studio]')) b.setAttribute('aria-pressed', b.dataset.studio === app.studio); };
   const syncQuality = () => { for (const b of $$('[data-quality]')) b.setAttribute('aria-pressed', b.dataset.quality === app.quality); };
   const syncAudio = () => { if (!audio) return; for (const b of $$('[data-audio]')) b.setAttribute('aria-pressed', b.dataset.audio === audio.mode); };

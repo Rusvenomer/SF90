@@ -20,7 +20,7 @@ async function boot() {
   const storeGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
   const studio = q.get('studio') || storeGet('sf90-studio') || 'giallo';
   const quality = q.get('quality') || storeGet('sf90-quality') || (q.get('shot') ? 'ultra' : 'auto');
-  const audioMode = q.get('audio') || storeGet('sf90-audio') || 'gercek';
+  const audioMode = q.get('audio') || storeGet('sf90-audio') || 'egzoz';
   const opt = {
     studio,
     quality,
@@ -32,7 +32,7 @@ async function boot() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (reduced) a.st.paused = true;
   const audio = createAudio(), fx = createFx(a);
-  if (audioMode !== 'gercek') audio.setMode(audioMode);
+  audio.setMode(audioMode);
   app = window.app = a;
   const consoleUI = initConsole(a, audio), view = initView(a, fx, audio), charts = initCharts(a);
   a.on('view', id => { document.body.dataset.view = typeof id === 'string' ? id : 'kesit'; });
