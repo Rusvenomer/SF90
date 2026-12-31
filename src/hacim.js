@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { STUDIOS, temasGolgesiYaz } from './studio.js';
 
-const VX = 10, MIN = [-600, -262, -470], N = [120, 76, 136]; // mm
+const VX = 10, MIN = [-720, -262, -470], N = [144, 76, 128]; // mm
 const NX = N[0], NY = N[1], NZ = N[2], NT = NX * NY * NZ;
 export const ALAN = {
   tAlan: { value: null },
@@ -74,7 +74,8 @@ function icYuzAyikla(app, veri) {
   const yakin = yay3(dol), lit = new Uint8Array(NT); for (let j = 0; j < NT; j++) if (yakin[j] && !dol[j] && hucre(j)) lit[j] = 1; const civar = yay3(lit);
   // Yüzey noktasının ÖNÜNDEKİ 25 mm içinde dışarıyı gören tek bir boş hücre varsa yüz görünür sayılır (dar aralıklar için temkinli)
   const KOM = []; for (let z = -3; z <= 3; z++) for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) { const l = Math.hypot(x, y, z); if (l > 0 && l < 2.75) KOM.push([x, y, z, l]); } KOM.sort((a, b) => a[3] - b[3]);
-  const acik = (x, y, z, nx, ny, nz) => { const px = (x + nx * 7 - MIN[0]) / VX, py = (y + ny * 7 - MIN[1]) / VX, pz = (z + nz * 7 - MIN[2]) / VX, vx = px | 0, vy = py | 0, vz = pz | 0; if (vx < 4 || vy < 4 || vz < 4 || vx >= NX - 4 || vy >= NY - 4 || vz >= NZ - 4) return true; const j = vx + SY * vy + SZ * vz; if (lit[j]) return true; if (!civar[j]) return false;
+  const BOL = app.acikBolge || []; // [|x|0, |x|1, y0, y1, z0, z1]: burada hiçbir yüz ayıklanmaz
+  const acik = (x, y, z, nx, ny, nz) => { for (const B of BOL) { const u = Math.abs(x); if (u > B[0] && u < B[1] && y > B[2] && y < B[3] && z > B[4] && z < B[5]) return true; } const px = (x + nx * 7 - MIN[0]) / VX, py = (y + ny * 7 - MIN[1]) / VX, pz = (z + nz * 7 - MIN[2]) / VX, vx = px | 0, vy = py | 0, vz = pz | 0; if (vx < 4 || vy < 4 || vz < 4 || vx >= NX - 4 || vy >= NY - 4 || vz >= NZ - 4) return true; const j = vx + SY * vy + SZ * vz; if (lit[j]) return true; if (!civar[j]) return false;
     const ox = vx + .5 - px, oy = vy + .5 - py, oz = vz + .5 - pz; for (let k = 0; k < KOM.length; k++) { const c = KOM[k], q = j + c[0] + SY * c[1] + SZ * c[2]; if (!lit[q]) continue; const dx = c[0] + ox, dy = c[1] + oy, dz = c[2] + oz; if (dx * nx + dy * ny + dz * nz > -.45) return true; } return false; };
   const inv = app.root.matrixWorld.clone().invert(), m = new THREE.Matrix4(), im = new THREE.Matrix4(), sonuc = [], gordu = new Set(); let top = 0, giz = 0;
   const doner = o => { for (let q = o; q; q = q.parent) if (q.userData.hareketli) return true; return false; };

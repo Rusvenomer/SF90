@@ -1,4 +1,4 @@
-// Sergi sehpası: motoru kulaklarından, volan gövdesinden, intercooler ve katalizör altından taşıyan toz boyalı çelik kızak.
+// Sergi sehpası: motoru kulaklarından, volan gövdesinden, intercooler ve türbin çıkışı altından taşıyan toz boyalı çelik kızak.
 // Motorun parçası değildir; kesitte onunla birlikte kesilir, patlatmada gizlenir (karter aşağı iner).
 import { ETIKET } from '../materials.js';
 
@@ -26,16 +26,16 @@ export function sehpa({ THREE, G, M, app, reg, mesh }, root) {
     for (const zz of [zk - 13, zk + 9]) toz.push(levha([[s * (X - 15), y0 + 15], [s * (X - 62), y0 + 15], [s * (X - 15), y0 + 74]], zz, zz + 4));
     for (const y of [y0 + 28, y0 + 52]) civ.push(G.bolt([s * (X + 17), y, zk], [s, 0, 0], 8));
     // intercooler kolu
-    const zi = -150, xi = s * 560;
+    const zi = -150, xi = s * 690;
     toz.push(prof(V(s * (X + 15), y0, zi), V(xi + s * 14, y0, zi), 30), prof(V(xi, y0 + 12, zi), V(xi, -104, zi), 30), prof(V(xi, -100, -252), V(xi, -100, -48), 26));
     ayak(xi, zi, y0 - 15); toz.push(levha([[xi - s * 13, y0 + 13], [xi - s * 60, y0 + 13], [xi - s * 13, y0 + 66]], zi - 2.5, zi + 2.5));
     for (const z of [-230, -70]) { kau.push(G.cyl([xi, -87, z], [xi, -74, z], 13, 11, 18)); mak.push(G.cyl([xi, -74, z], [xi, -72.4, z], 15, 15, 18)); }
     // katalizör beşiği
-    const zc = 366, xc = s * 345;
-    toz.push(prof(V(s * (X + 15), y0, zc), V(xc + s * 14, y0, zc), 30), prof(V(xc, y0 + 12, zc), V(xc, -64, zc), 28)); ayak(xc, zc, y0 - 15);
-    const yay = (r, a0, a1, m) => Array.from({ length: m + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / m) * Math.PI / 180; return [xc + r * Math.cos(a), 40 + r * Math.sin(a)]; });
-    toz.push(levha([...yay(88, -128, -52, 10), ...yay(81.5, -52, -128, 10)], zc - 16, zc + 16)); kau.push(levha([...yay(81.6, -126, -54, 10), ...yay(78, -54, -126, 10)], zc - 14, zc + 14));
-    toz.push(levha([[xc - 14, -66], [xc + 14, -66], [xc + 26, -44], [xc - 26, -44]], zc - 3, zc + 3));
+    const zc = 324, xc = s * 445, YC = 111; // türbin çıkış borusunun altı (egzoz.js)
+    toz.push(prof(V(s * (X + 15), y0, zc), V(xc + s * 14, y0, zc), 30), prof(V(xc, y0 + 12, zc), V(xc, 24, zc), 28)); ayak(xc, zc, y0 - 15);
+    const yay = (r, a0, a1, m) => Array.from({ length: m + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / m) * Math.PI / 180; return [xc + r * Math.cos(a), YC + r * Math.sin(a)]; });
+    toz.push(levha([...yay(67, -128, -52, 10), ...yay(62, -52, -128, 10)], zc - 16, zc + 16)); kau.push(levha([...yay(62.2, -126, -54, 10), ...yay(58.4, -54, -126, 10)], zc - 14, zc + 14));
+    toz.push(levha([[xc - 14, 20], [xc + 14, 20], [xc + 22, 46], [xc - 22, 46]], zc - 3, zc + 3));
   }
   // enine bağlar
   for (const z of [Z0 + 78, 90, 318]) toz.push(prof(V(-X + 15, y0, z), V(X - 15, y0, z), 30));
