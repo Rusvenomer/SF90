@@ -1,160 +1,198 @@
 {
-  "version": 1,
+  "version": 2,
   "sampleRate": 44100,
-  "license": "CC BY 3.0",
-  "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
-  "sources": {
-    "sf90_stock": {
-      "title": "Ferrari SF90 - engine and exhaust sound (YouTube hxXRbb6VFZw).opus",
-      "author": "Hungarian Supercar Spotters (YouTube)",
-      "wikimediaUrl": "https://commons.wikimedia.org/wiki/File:Ferrari_SF90_-_engine_and_exhaust_sound_(YouTube_hxXRbb6VFZw).opus",
-      "youtubeUrl": "https://www.youtube.com/watch?v=hxXRbb6VFZw",
-      "license": "CC BY 3.0"
-    },
-    "sf90_novitec": {
-      "title": "Ferrari SF90 Spider with Novitec exhaust - engine and exhaust sound (YouTube ZdG3MnSECDY).opus",
-      "author": "NOVITEC (YouTube)",
-      "wikimediaUrl": "https://commons.wikimedia.org/wiki/File:Ferrari_SF90_Spider_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_ZdG3MnSECDY).opus",
-      "youtubeUrl": "https://www.youtube.com/watch?v=ZdG3MnSECDY",
-      "license": "CC BY 3.0"
-    }
-  },
   "loops": [
     {
       "id": "idle",
+      "bank": "both",
       "file": "sf90_idle.wav",
-      "baseRpm": 918,
-      "f4Hz": 61.23,
-      "duration": 1.764,
+      "baseRpm": 888,
+      "f4Hz": 59.22,
+      "duration": 2.7695,
+      "cycles": 164,
       "source": "sf90_stock",
       "rangeSec": [
-        40.7,
-        42.65
+        55.85,
+        58.85
       ],
-      "label": "Rölanti (stok SF90 Stradale)"
+      "label": "R\u00f6lanti (stok SF90 Stradale)"
     },
     {
-      "id": "low",
-      "file": "sf90_low.wav",
-      "baseRpm": 1818,
-      "f4Hz": 121.18,
-      "duration": 0.5718,
+      "id": "on_1800",
+      "bank": "on",
+      "file": "sf90_on_1800.wav",
+      "baseRpm": 1815,
+      "f4Hz": 121.0,
+      "duration": 0.9752,
+      "cycles": 118,
       "source": "sf90_novitec",
       "rangeSec": [
-        123.75,
-        124.5
+        123.55,
+        124.6
       ],
-      "label": "Alt devir (SF90 Spider Novitec)"
+      "label": "WOT alt devir (~1815 d/d)"
     },
     {
-      "id": "low2",
-      "file": "sf90_low2.wav",
-      "baseRpm": 2276,
-      "f4Hz": 151.75,
-      "duration": 0.5271,
+      "id": "on_2400",
+      "bank": "on",
+      "file": "sf90_on_2400.wav",
+      "baseRpm": 2340,
+      "f4Hz": 156.0,
+      "duration": 1.4744,
+      "cycles": 230,
       "source": "sf90_novitec",
       "rangeSec": [
-        18.78,
-        19.45
+        18.68,
+        20.25
       ],
-      "label": "Alt-orta devir (SF90 Spider Novitec)"
+      "label": "WOT alt-orta devir (~2340 d/d)"
     },
     {
-      "id": "mid0",
-      "file": "sf90_mid0.wav",
-      "baseRpm": 2761,
-      "f4Hz": 184.1,
-      "duration": 0.6519,
+      "id": "on_3300",
+      "bank": "on",
+      "file": "sf90_on_3300.wav",
+      "baseRpm": 3210,
+      "f4Hz": 214.0,
+      "duration": 2.3084,
+      "cycles": 494,
       "source": "sf90_novitec",
       "rangeSec": [
-        131.3,
-        132.1
+        133.95,
+        136.32
       ],
-      "label": "Orta-alt devir (SF90 Spider Novitec)"
+      "label": "WOT orta devir (~3210 d/d)"
     },
     {
-      "id": "mid1",
-      "file": "sf90_mid1.wav",
-      "baseRpm": 3152,
-      "f4Hz": 210.15,
-      "duration": 1.2945,
+      "id": "on_4600",
+      "bank": "on",
+      "file": "sf90_on_4600.wav",
+      "baseRpm": 4620,
+      "f4Hz": 308.0,
+      "duration": 1.948,
+      "cycles": 600,
       "source": "sf90_novitec",
       "rangeSec": [
-        114.5,
-        115.95
+        48.18,
+        50.12
       ],
-      "label": "Orta devir 1 (SF90 Spider Novitec)"
+      "label": "WOT \u00fcst-orta devir (~4620 d/d)"
     },
     {
-      "id": "mid2",
-      "file": "sf90_mid2.wav",
-      "baseRpm": 4074,
-      "f4Hz": 271.59,
-      "duration": 1.2812,
+      "id": "on_5600",
+      "bank": "on",
+      "file": "sf90_on_5600.wav",
+      "baseRpm": 5520,
+      "f4Hz": 368.0,
+      "duration": 1.3207,
+      "cycles": 486,
       "source": "sf90_novitec",
       "rangeSec": [
-        84.62,
+        2.68,
+        4.1
+      ],
+      "label": "WOT y\u00fcksek devir (~5520 d/d)"
+    },
+    {
+      "id": "on_6700",
+      "bank": "on",
+      "file": "sf90_on_6700.wav",
+      "baseRpm": 6660,
+      "f4Hz": 444.0,
+      "duration": 1.464,
+      "cycles": 650,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        27.84,
+        29.38
+      ],
+      "label": "WOT \u00fcst devir (~6660 d/d)"
+    },
+    {
+      "id": "off_2300",
+      "bank": "off",
+      "file": "sf90_off_2300.wav",
+      "baseRpm": 2280,
+      "f4Hz": 152.0,
+      "duration": 1.7237,
+      "cycles": 262,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        18.68,
+        20.45
+      ],
+      "label": "Sakin/motor freni alt (~2280 d/d)"
+    },
+    {
+      "id": "off_3150",
+      "bank": "off",
+      "file": "sf90_off_3150.wav",
+      "baseRpm": 3158,
+      "f4Hz": 210.5,
+      "duration": 2.7078,
+      "cycles": 570,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        113.3,
+        116.1
+      ],
+      "label": "Sakin/motor freni orta 1 (~3158 d/d)"
+    },
+    {
+      "id": "off_4050",
+      "bank": "off",
+      "file": "sf90_off_4050.wav",
+      "baseRpm": 4072,
+      "f4Hz": 271.5,
+      "duration": 3.9411,
+      "cycles": 1070,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        82.05,
         86.05
       ],
-      "label": "Orta devir 2 (SF90 Spider Novitec)"
+      "label": "Sakin/motor freni orta 2 (~4073 d/d)"
     },
     {
-      "id": "high1",
-      "file": "sf90_high1.wav",
-      "baseRpm": 4621,
-      "f4Hz": 308.07,
-      "duration": 0.9735,
+      "id": "off_4800",
+      "bank": "off",
+      "file": "sf90_off_4800.wav",
+      "baseRpm": 4635,
+      "f4Hz": 309.0,
+      "duration": 1.6181,
+      "cycles": 500,
       "source": "sf90_novitec",
       "rangeSec": [
-        52.0,
-        53.12
+        51.92,
+        53.58
       ],
-      "label": "Üst-orta devir (SF90 Spider Novitec)"
+      "label": "Sakin/motor freni \u00fcst 1 (~4635 d/d)"
     },
     {
-      "id": "high2",
-      "file": "sf90_high2.wav",
-      "baseRpm": 5987,
-      "f4Hz": 399.1,
-      "duration": 0.491,
+      "id": "off_5500",
+      "bank": "off",
+      "file": "sf90_off_5500.wav",
+      "baseRpm": 5490,
+      "f4Hz": 366.0,
+      "duration": 1.4098,
+      "cycles": 516,
       "source": "sf90_novitec",
       "rangeSec": [
-        10.52,
-        11.16
+        130.92,
+        132.38
       ],
-      "label": "Üst devir (SF90 Spider Novitec)"
+      "label": "Sakin/motor freni \u00fcst 2 (~5490 d/d)"
     }
   ],
   "oneshots": {
     "start": {
       "file": "sf90_start.wav",
-      "duration": 1.9,
+      "duration": 1.96,
       "source": "sf90_stock",
       "rangeSec": [
-        3.65,
-        5.55
+        3.6,
+        5.56
       ],
-      "label": "Stok SF90 marş/ilk ateşleme yükselmesi"
-    },
-    "pop1": {
-      "file": "sf90_pop1.wav",
-      "duration": 0.66,
-      "source": "sf90_novitec",
-      "rangeSec": [
-        65.58,
-        66.24
-      ],
-      "label": "SF90 Spider Novitec overrun patlaması 1"
-    },
-    "pop2": {
-      "file": "sf90_pop2.wav",
-      "duration": 0.66,
-      "source": "sf90_novitec",
-      "rangeSec": [
-        72.06,
-        72.72
-      ],
-      "label": "SF90 Spider Novitec overrun patlaması 2"
+      "label": "Stok SF90 mar\u015f ve ilk ate\u015fleme"
     }
   }
 }
