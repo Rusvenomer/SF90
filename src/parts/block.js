@@ -262,9 +262,9 @@ export function build(ctx) {
     for (const zz of [-200, -110]) p(H.alu, tube([[x + 24, y + 14, zz], [-115, -52, zz]], 10, 0, { seg: 4 }));
     part(p, root, { id: 'yag_pompasi', ad: 'Yağ pompası paketi', layer: 'yag', bilgi: 'Tek mil üzerinde çok kademeli kuru karter pompası: emiş kademeleri karter bölmelerini boşaltır, basınç kademesi yağlamayı besler.', guven: 'tahmin', patla: [-190, -60, -60] });
     const l = bag();
-    hose(l, [[x, y, z + 6], [-172, -95, -40], [-178, -110, 100], [-178, -110, 200], [-178, -100, 250], [-180, -30, 318], [-172, 85, 345], [-125, 155, 362], [-64, 195, 372]], 14);
+    hose(l, [[x, y, z + 6], [-172, -95, -40], [-178, -110, 100], [-178, -110, 200], [-178, -100, 250], [-203, -66, 292], [-215, -20, 336], [-212, 18, 382], [-198, 62, 418], [-162, 130, 437], [-114, 198, 437], [-78, 226, 430]], 14);
     hose(l, [[x - 28, y + 3, -226], [-198, -62, -205], [-200, -60, -140], [-194, -58, -70], [-170, -50, -10], [-146, -50, 15], [-121, -52, 30]], 11);
-    l(H.alu, G.ring([-134, -52, 30], [-114, -52, 30], 18, 8, 24), G.ring([-70, 196, 372], [-54, 200, 374], 25, 14, 28));
+    l(H.alu, G.ring([-134, -52, 30], [-114, -52, 30], 18, 8, 24), G.ring([-90, 217, 432], [-76, 227, 430], 19, 13, 28));
     for (const [zz, yy] of [[20, -104], [186, -110]]) l(H.aluMach, G.ring([-178, yy, zz - 6], [-178, yy, zz + 6], 21, 13.5, 24), tube([[-160, yy, zz], [-118, yy + 2, zz]], 4, 0, { seg: 2, rad: 8 }));
     part(l, root, { id: 'yag_hat', ad: 'Yağ hatları', layer: 'yag', bilgi: 'Pompadan tanka dönüş ve basınçlı yağ besleme hatları.', guven: 'tahmin', patla: [-230, -30, 60] });
   }
@@ -359,13 +359,14 @@ export function build(ctx) {
   // ================= ŞANZIMAN =================
   {
     const t = bag();
-    const sec = [[410, 0, 0, 152, 152, 2], [445, 0, -2, 150, 148, 2.2], [500, 0, -10, 140, 140, 2.4], [560, 0, -22, 142, 140, 2.8], [690, 0, -22, 140, 138, 2.8], [740, 0, -12, 118, 118, 2.6], [860, 0, -8, 102, 106, 2.5], [930, 0, -6, 84, 88, 2.3]];
+    const sec = [[390, 0, 14, 152, 131, 2.2], [445, 0, 4, 150, 141, 2.3], [500, 0, -10, 140, 140, 2.4], [560, 0, -22, 142, 140, 2.8], [690, 0, -22, 140, 138, 2.8], [740, 0, -12, 118, 118, 2.6], [860, 0, -8, 102, 106, 2.5], [930, 0, -6, 84, 88, 2.3]];
     const at = z => { let i = 1; while (i < sec.length - 1 && sec[i][0] < z) i++; const a = sec[i - 1], b = sec[i], k = clamp((z - a[0]) / (b[0] - a[0]), 0, 1); return a.map((v, j) => v + (b[j] - v) * k); };
     const onSkin = (z, ang, d = 0) => { const [, cx, cy, rx, ry, p] = at(z), c = Math.cos(ang), s = Math.sin(ang); return [cx + Math.sign(c) * Math.abs(c) ** (2 / p) * (rx + d), cy + Math.sign(s) * Math.abs(s) ** (2 / p) * (ry + d), z]; };
     t(H.alu, loft(sec, 7, 72));
     t(H.alu, loft([[928, 0, -6, 85, 89, 2.3], [948, 0, -6, 76, 80, 2.3], [960, 0, -6, 50, 52, 2]], 8, 56), G.ring([0, -6, 952], [0, -6, 960], 52, 0, 40));
-    t(H.alu, G.ring([0, 0, 410], [0, 0, 424], 164, 142, 72));
-    for (let i = 0; i < 14; i++) { const a = (i + .5) / 14 * PI * 2; t(H.alu, G.cyl([157 * Math.cos(a), 157 * Math.sin(a), 410], [157 * Math.cos(a), 157 * Math.sin(a), 432], 9, 9, 14)); t(H.aluMach, bolt([157 * Math.cos(a), 157 * Math.sin(a), 432], [0, 0, 1], 9)); }
+    // ön flanş: elektrik motorunun hattı ve ondan geçen yedi uzun saplamanın somunları (0006, 0194)
+    { const yay = (r, y0) => { const a = Math.asin(y0 / r), n = 60; return Array.from({ length: n + 1 }, (_, i) => { const q = a + (PI - 2 * a) * i / n; return [r * Math.cos(q), r * Math.sin(q)]; }); }, sap = [[-48, 165], [-110, 134], [53, 167], [113, 134], [-117, -98], [168, -14], [117, -93]];
+      t(H.alu, G.extrude(yay(179, -114), 390.2, 403, { bevel: 1.2, holes: [yay(140, -104)] })); for (const [x, y] of sap) { t(H.alu, G.cyl([x, y, 402], [x, y, 414], 11.5, 10.5, 18)); t(H.aluMach, bolt([x, y, 414], [0, 0, 1], 9.6)); } }
     for (const [z, th] of [[462, 6], [560, 7], [690, 7], [745, 10], [852, 6], [926, 8]]) { const [, cx, cy, rx, ry, p] = at(z); t(H.alu, loft([[z - th / 2, cx, cy, rx + 5, ry + 5, p], [z + th / 2, cx, cy, rx + 5, ry + 5, p]], 8, 72)); }
     for (const a of [-2.85, -2.25, -1.57, -.9, -.3, .35, 2.8, 1.15, 1.99]) t(H.alu, tube([430, 500, 560, 625, 690, 745, 800, 860, 924].map(z => onSkin(z, a, 1)), 5, 0, { seg: 60, rad: 8 }));
     // diferansiyel kabarığı ve aks çıkışları
