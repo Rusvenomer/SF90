@@ -32,50 +32,19 @@ export function createSim() {
   const st = { theta: 0, rpm: 3000, rpmTarget: 3000, throttle: 0.7, mode: 'dyno', running: true, paused: false, timeScale: 1 / 120, load: 0.7, boost: 0.6,
     turboRpm: 60000, turboAngle: 0, torque: 0, power: 0, vvtI: 0, vvtE: 0, t: 0, dt: 0, dTheta: 0, cyc: null, limiter: false,
     cyl: CYL.map(c => ({ ...c, psi: 0, alpha: 0, h: 0, p: 1, T: 300, V: 0, liftI: 0, liftE: 0, burn: 0, stroke: '' })) };
-  // marsT: marşa basılalı geçen süre (sn; -1 = marş yok), isin: soğuk/ılık çalışma hızlı rölantisi (1 -> 0), kesik: devir kesici şu an yakıtı kesiyor mu
-  st.mars = false; st.kesik = false; let marsT = -1, isin = 0, calisti = true, limT = 0, gezT = 0, gezH = 0, gez = 0, govde = 0, key = '';
-  // Devir dinamiği küçük adımlarla: 60 Hz'de de 20 Hz'de de aynı ivme, aynı kesici ritmi
-  const J = 0.40;                                          // kg·m²: krank + volan + MGU-K rotoru + debriyaj (serbest devirde 900 -> 8000 yaklaşık 0,9 sn)
-  const adim = h => {
-    if (st.running && !calisti && st.rpm < 1200) { marsT = 0; isin = 1; }   // "Çalıştır": MGU-K krankı çevirir, sonra ilk yanma (hâlâ dönüyorsa yalnız ateşleme geri gelir)
-    if (!st.running) { marsT = -1; st.mars = false; }
-    calisti = st.running;
-    if (marsT >= 0) {
-      marsT += h; st.mars = marsT < 0.42 && st.rpm < 700;
-      if (marsT > 1.2) marsT = -1;
-    }
-    const yaniyor = st.running && !st.mars, istek = yaniyor ? st.throttle : 0;
-    // gaz kelebeği: açılırken hızlı, kapanırken biraz daha yavaş
-    govde += (istek - govde) * Math.min(1, h * (istek > govde ? 26 : 20));
-    isin = Math.max(0, isin - h / 5.5);
-    if (--gezT <= 0) { gezT = 60 + Math.random() * 160; gezH = Math.random() * 2 - 1; } gez += (gezH - gez) * h * 2.2;
-    const bosta = S.IDLE + 330 * isin * isin + 14 * gez;   // rölanti hedefi: ilk çalışmada yüksek, sonra 900 çevresinde gezinir
-    // devir kesici: 8000'de yakıtı keser, ~130 d/d düşünce geri verir
-    if (st.rpm > S.REDLINE) st.kesik = true; else if (st.rpm < S.REDLINE - 130) st.kesik = false;
-    if (st.kesik && istek > 0.05) limT = 0.14; else limT = Math.max(0, limT - h);
-    st.limiter = limT > 0 && istek > 0.05;
-    const ilk = marsT >= 0 && !st.mars ? 0.55 * Math.exp(-(marsT - 0.42) * 5) : 0;                        // ilk yanmalarda zengin karışım
-    const tut = yaniyor && st.throttle < 0.05 ? Math.min(0.30, Math.max(0, 0.085 + (bosta - st.rpm) * 0.0011)) : 0;   // rölanti denetimi
-    const yukH = st.kesik ? 0 : Math.min(1, Math.max(govde, tut) + ilk);
-    st.load += (yukH - st.load) * Math.min(1, h * (st.kesik ? 60 : 24));
-    const bT = lerpTable(S.BOOST, st.rpm) * st.load ** 1.3 * (st.mode === 'free' ? 0.55 : 1);             // yüksüz devirde turbo tam dolmaz
-    st.boost += (bT - st.boost) * Math.min(1, h * (bT > st.boost ? 2.6 : 6));
-    const full = lerpTable(S.TORQUE, st.rpm), fric = 14 + st.rpm * 0.0065, bMax = Math.max(0.05, lerpTable(S.BOOST, st.rpm)), avail = (1 + Math.min(st.boost, bMax)) / (1 + bMax);
-    st.torque = yaniyor ? (full + fric) * st.load * avail - fric : (st.rpm > 1 ? -fric : 0);
-    if (!st.running) st.rpm = Math.max(0, st.rpm - h * (520 + st.rpm * 1.05));                            // kontak kapalı: sıkıştırma direnci, son turda hızla durur
-    else if (st.mars) st.rpm += (560 - st.rpm) * Math.min(1, h * 7);
-    else if (st.mode === 'dyno') {                         // fren tezgâhı: hedefe gider ama gerçek bir motorun ivmesinden hızlı değil
-      const v = (st.rpmTarget - st.rpm) * 5; st.rpm += Math.min(9500, Math.max(-5200, v)) * h;
-    } else {
-      const pompa = 32 + st.rpm * 0.0205 * (1 - 0.6 * govde);                                             // kapalı gazda emme vakumu motoru frenler
-      st.rpm += (st.torque - (st.throttle < 0.05 && st.rpm < bosta + 40 ? 0 : pompa)) / J * 9.549 * h;
-      if (st.throttle < 0.05 && st.rpm < bosta + 250) st.rpm += (bosta - st.rpm) * Math.min(1, h * (st.rpm < bosta ? 9 : 3.2));
-      st.rpm = Math.min(S.REDLINE + 70, Math.max(0, st.rpm));
-    }
-  };
+  let key = '';
   st.step = dt => {                                        // dt: gerçek saniye
     dt = Math.min(dt, 0.05); st.t += dt; st.dt = dt;
-    const k = Math.max(1, Math.ceil(dt / 0.004)); for (let i = 0; i < k; i++) adim(dt / k);
+    const thr = st.running ? st.throttle : 0, cut = st.rpm > S.REDLINE; st.limiter = cut && thr > 0.05;
+    st.load += ((cut ? 0 : Math.max(thr, st.rpm < S.IDLE + 60 && st.running ? 0.12 : 0)) - st.load) * Math.min(1, dt * 14);
+    const bT = lerpTable(S.BOOST, st.rpm) * st.load ** 1.3;
+    st.boost += (bT - st.boost) * Math.min(1, dt * (bT > st.boost ? 2.6 : 6));
+    const full = lerpTable(S.TORQUE, st.rpm), fric = 14 + st.rpm * 0.0065;
+    const bMax = Math.max(0.05, lerpTable(S.BOOST, st.rpm)), avail = (1 + Math.min(st.boost, bMax)) / (1 + bMax);
+    st.torque = st.running ? (full + fric) * st.load * avail - fric : (st.rpm > 1 ? -fric : 0);
+    if (!st.running) st.rpm = Math.max(0, st.rpm - dt * (900 + st.rpm * 0.6));
+    else if (st.mode === 'dyno') st.rpm += (st.rpmTarget - st.rpm) * Math.min(1, dt * 4);
+    else st.rpm = Math.min(S.REDLINE + 60, Math.max(S.IDLE - 40, st.rpm + (st.torque - (st.rpm > S.IDLE ? 45 + st.rpm * .012 : -25)) / 0.62 * 9.549 * dt));
     st.power = st.torque * st.rpm / 9549 * 1.35962;       // cv
     st.dTheta = st.paused ? 0 : st.rpm * 6 * dt * st.timeScale;
     st.theta = K.mod(st.theta + st.dTheta, 720);

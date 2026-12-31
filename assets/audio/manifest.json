@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "sampleRate": 44100,
+  "license": "CC BY 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+  "sources": {
+    "sf90_stock": {
+      "title": "Ferrari SF90 - engine and exhaust sound (YouTube hxXRbb6VFZw).opus",
+      "author": "Hungarian Supercar Spotters (YouTube)",
+      "wikimediaUrl": "https://commons.wikimedia.org/wiki/File:Ferrari_SF90_-_engine_and_exhaust_sound_(YouTube_hxXRbb6VFZw).opus",
+      "youtubeUrl": "https://www.youtube.com/watch?v=hxXRbb6VFZw",
+      "license": "CC BY 3.0"
+    },
+    "sf90_novitec": {
+      "title": "Ferrari SF90 Spider with Novitec exhaust - engine and exhaust sound (YouTube ZdG3MnSECDY).opus",
+      "author": "NOVITEC (YouTube)",
+      "wikimediaUrl": "https://commons.wikimedia.org/wiki/File:Ferrari_SF90_Spider_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_ZdG3MnSECDY).opus",
+      "youtubeUrl": "https://www.youtube.com/watch?v=ZdG3MnSECDY",
+      "license": "CC BY 3.0"
+    }
+  },
+  "loops": [
+    {
+      "id": "idle",
+      "file": "sf90_idle.wav",
+      "baseRpm": 918,
+      "f4Hz": 61.23,
+      "duration": 1.764,
+      "source": "sf90_stock",
+      "rangeSec": [
+        40.7,
+        42.65
+      ],
+      "label": "Rölanti (stok SF90 Stradale)"
+    },
+    {
+      "id": "low",
+      "file": "sf90_low.wav",
+      "baseRpm": 1818,
+      "f4Hz": 121.18,
+      "duration": 0.5718,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        123.75,
+        124.5
+      ],
+      "label": "Alt devir (SF90 Spider Novitec)"
+    },
+    {
+      "id": "low2",
+      "file": "sf90_low2.wav",
+      "baseRpm": 2276,
+      "f4Hz": 151.75,
+      "duration": 0.5271,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        18.78,
+        19.45
+      ],
+      "label": "Alt-orta devir (SF90 Spider Novitec)"
+    },
+    {
+      "id": "mid0",
+      "file": "sf90_mid0.wav",
+      "baseRpm": 2761,
+      "f4Hz": 184.1,
+      "duration": 0.6519,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        131.3,
+        132.1
+      ],
+      "label": "Orta-alt devir (SF90 Spider Novitec)"
+    },
+    {
+      "id": "mid1",
+      "file": "sf90_mid1.wav",
+      "baseRpm": 3152,
+      "f4Hz": 210.15,
+      "duration": 1.2945,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        114.5,
+        115.95
+      ],
+      "label": "Orta devir 1 (SF90 Spider Novitec)"
+    },
+    {
+      "id": "mid2",
+      "file": "sf90_mid2.wav",
+      "baseRpm": 4074,
+      "f4Hz": 271.59,
+      "duration": 1.2812,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        84.62,
+        86.05
+      ],
+      "label": "Orta devir 2 (SF90 Spider Novitec)"
+    },
+    {
+      "id": "high1",
+      "file": "sf90_high1.wav",
+      "baseRpm": 4621,
+      "f4Hz": 308.07,
+      "duration": 0.9735,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        52.0,
+        53.12
+      ],
+      "label": "Üst-orta devir (SF90 Spider Novitec)"
+    },
+    {
+      "id": "high2",
+      "file": "sf90_high2.wav",
+      "baseRpm": 5987,
+      "f4Hz": 399.1,
+      "duration": 0.491,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        10.52,
+        11.16
+      ],
+      "label": "Üst devir (SF90 Spider Novitec)"
+    }
+  ],
+  "oneshots": {
+    "start": {
+      "file": "sf90_start.wav",
+      "duration": 1.9,
+      "source": "sf90_stock",
+      "rangeSec": [
+        3.65,
+        5.55
+      ],
+      "label": "Stok SF90 marş/ilk ateşleme yükselmesi"
+    },
+    "pop1": {
+      "file": "sf90_pop1.wav",
+      "duration": 0.66,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        65.58,
+        66.24
+      ],
+      "label": "SF90 Spider Novitec overrun patlaması 1"
+    },
+    "pop2": {
+      "file": "sf90_pop2.wav",
+      "duration": 0.66,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        72.06,
+        72.72
+      ],
+      "label": "SF90 Spider Novitec overrun patlaması 2"
+    }
+  }
+}

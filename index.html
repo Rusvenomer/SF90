@@ -90,11 +90,10 @@
         <button type="button" data-quality="yuksek" aria-pressed="false">Yüksek</button>
         <button type="button" data-quality="performans" aria-pressed="false">Performans</button>
       </div>
-      <h2>Dinleme yeri</h2>
-      <div class="seg" role="group" aria-label="Dinleme yeri">
-        <button type="button" data-audio="egzoz" aria-pressed="true">Egzoz</button>
-        <button type="button" data-audio="motor" aria-pressed="false">Motor yanı</button>
-        <button type="button" data-audio="kabin" aria-pressed="false">Kabin</button>
+      <h2>Ses kaynağı</h2>
+      <div class="seg" role="group" aria-label="Ses kaynağı">
+        <button type="button" data-audio="gercek" aria-pressed="true">Gerçek SF90</button>
+        <button type="button" data-audio="dsp" aria-pressed="false">Fiziksel DSP</button>
       </div>
       <h2>Kamera</h2>
       <div id="views" class="chips"></div>
@@ -151,9 +150,9 @@
       </ul>
       <h3><span class="tag resmi">Gerçek kayıt (CC BY 3.0)</span></h3>
       <ul>
-        <li>Rölanti: <a href="https://commons.wikimedia.org/wiki/File:Ferrari_SF90_-_engine_and_exhaust_sound_(YouTube_hxXRbb6VFZw).opus" target="_blank" rel="noopener">Hungarian Supercar Spotters</a> (stok SF90 Stradale)</li>
-        <li>1800-6000 d/d: <a href="https://commons.wikimedia.org/wiki/File:Ferrari_SF90_Spider_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_ZdG3MnSECDY).opus" target="_blank" rel="noopener">NOVITEC</a> (SF90 Spider Novitec egzoz)</li>
-        <li>Lisans: <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>. Kayıtlar tek tek ateşlemelere ayrıldı, faz ve tını dengesi düzeltildi (<code>assets/audio/ATTRIBUTION.md</code>).</li>
+        <li>Rölanti ve ilk ateşleme: <a href="https://commons.wikimedia.org/wiki/File:Ferrari_SF90_-_engine_and_exhaust_sound_(YouTube_hxXRbb6VFZw).opus" target="_blank" rel="noopener">Hungarian Supercar Spotters</a> (stok SF90 Stradale)</li>
+        <li>Devir döngüleri ve overrun patlamaları: <a href="https://commons.wikimedia.org/wiki/File:Ferrari_SF90_Spider_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_ZdG3MnSECDY).opus" target="_blank" rel="noopener">NOVITEC</a> (SF90 Spider Novitec egzoz)</li>
+        <li>Lisans: <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> — 44,1 kHz PCM kesit, 28 Hz filtre ve faz eşlemeli döngü işleme uygulandı (<code>assets/audio/ATTRIBUTION.md</code>).</li>
       </ul>
       <h3><span class="tag tahmin">Kestirim</span></h3>
       <ul>
@@ -162,8 +161,7 @@
         <li>Döküm biçimleri, boru ve kablo yolları</li>
         <li>Döküm üstü yazılar, etiketler ve sergi sehpası: görünümü tamamlar, gerçek parça numarası değildir; sehpa araçta yoktur</li>
         <li>Ateşleme sırası ve silindir numaraları (ikincil kaynak)</li>
-        <li>Basınç, sıcaklık, turbo değerleri</li>
-        <li>Seste 6000 d/d üstü, marş, turbo, emme ve egzoz patlaması (kayıttan ölçülen değerlerle üretildi)</li>
+        <li>Basınç, sıcaklık, turbo değerleri ve yedek fiziksel DSP ses modeli</li>
       </ul>
       <p class="note">Ferrari S.p.A. ile bağlantılı değildir, bağımsız eğitim modelidir.</p>
     </div>

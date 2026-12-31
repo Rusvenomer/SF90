@@ -15,7 +15,7 @@ reuse and remix allowed with attribution).
    - Wikimedia URL:  https://commons.wikimedia.org/wiki/File:Ferrari_SF90_-_engine_and_exhaust_sound_(YouTube_hxXRbb6VFZw).opus
    - Original URL:   https://www.youtube.com/watch?v=hxXRbb6VFZw
    - License:        CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
-   - Used for:       assets/audio/sf90_tane.wav, zone "idle"
+   - Used for:       sf90_idle.wav, sf90_start.wav
 
 2) Source B — Ferrari SF90 Spider (NOVITEC Exhaust)
    - Title:          Ferrari SF90 Spider with Novitec exhaust - engine and exhaust sound (YouTube ZdG3MnSECDY).opus
@@ -23,8 +23,9 @@ reuse and remix allowed with attribution).
    - Wikimedia URL:  https://commons.wikimedia.org/wiki/File:Ferrari_SF90_Spider_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_ZdG3MnSECDY).opus
    - Original URL:   https://www.youtube.com/watch?v=ZdG3MnSECDY
    - License:        CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
-   - Used for:       assets/audio/sf90_tane.wav, zones "low", "low2", "mid0",
-                     "mid1", "mid2", "high1", "high2"
+   - Used for:       sf90_low.wav, sf90_low2.wav, sf90_mid0.wav, sf90_mid1.wav,
+                     sf90_mid2.wav, sf90_high1.wav, sf90_high2.wav,
+                     sf90_pop1.wav, sf90_pop2.wav
 
 Modifications made (required attribution under CC BY 3.0):
 - Decoded Ogg Opus streams to 44.1 kHz mono 16-bit PCM WAV.
@@ -33,13 +34,8 @@ Modifications made (required attribution under CC BY 3.0):
 - Selected steady-RPM and clean transient segments via harmonic comb analysis.
 - Phase-resampled gently drifting segments onto constant nominal RPM using
   cubic spline interpolation for wobble-free playback.
-- Separated each excerpt into engine-cycle-synchronous (harmonic) and residual
-  (combustion variation, gas noise) parts; aligned harmonic phases across
-  excerpts and moved spectral envelopes toward a smooth rpm-dependent target.
-- Excerpts are played back as individual firing events in varying order, with
-  filtering, saturation and room response added at runtime.
-- Zones v900, v1300, v7000 and v8000 are not recordings; they are generated
-  from values measured on the excerpts above.
+- Constructed seamless loops using cross-correlation phase alignment and
+  equal-power cosine overlap-add blending rolled to natural zero crossings.
 - Normalized RMS loudness and limited peaks cleanly below -1.5 dBFS.
 
 Disclaimer: Neither Hungarian Supercar Spotters, NOVITEC, nor Ferrari S.p.A.
