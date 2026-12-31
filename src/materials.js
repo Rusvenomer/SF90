@@ -264,7 +264,7 @@ export function createMaterials(maxAniso = 8) {
     boru: P('#d3d6da', 1, 0.25, [D.firca, 'uv', .30, .10, 0, .04, .12], { uv: [2, 3] }),
     iron: P('#6b625a', 1, 0.60, [D.kum, 44, .60, .14, .8, .20, .14]),
     liner: P('#b4b7bb', 1, 0.24, [D.hon, 'uv', 1, .12, 0, 0, 0], { uv: [4.5, 4.5] }),
-    red: P('#a50b11', 0.0, 0.42, KIR),
+    red: P('#b0120f', 0.0, 0.42, KIR),
     blackCrackle: P('#212326', 0.0, 0.50, KIR),
     carbon: P('#34363a', 0.30, 0.42, [D.karbon, 'uv', .75, .30, 1, 0, 0], { uv: [6.25, 6.25], clearcoat: 1.0, clearcoatRoughness: 0.05 }),
     carbonMatt: P('#303236', 0.30, 0.48, [D.karbon, 'uv', .75, .30, 1, 0, 0], { uv: [6.25, 6.25], clearcoat: .35, clearcoatRoughness: 0.28 }),
