@@ -1,5 +1,6 @@
 import { KULE, kuleYer } from './kapak.js';
-// Kırmızı kapağın üstündekiler. 1. iş: ateşleme bobini, yakıt rayı, enjektör, buji; 2. iş: yüksek basınç pompası, borusu, şapkası, VVT solenoidleri (iş 3: kablo kanalı, hava valfi).
+import { tesisat } from './tesisat.js';
+// Kırmızı kapağın üstündekiler. 1. iş: ateşleme bobini, yakıt rayı, enjektör, buji; 2. iş: yüksek basınç pompası, borusu, şapkası, VVT solenoidleri; 3. iş: kablo kanalı, tesisat ve hava valfleri tesisat.js'te.
 // Kaynak: 0021 (bobin, buji), 0022 (ray, enjektör), 0030 (sol bankada takılı duran bobinler). Kapaktaki karşılıkları kapak.js `boslar`.
 // Eksenler: u = + egzoz, h = v - 345 (birleşme düzleminden yukarı), s = bankaya dışarıdan bakınca sağa (sağ bankada -z, sol bankada +z), sıfırı silindir merkezi.
 // Banka grubunda x = out*u, y = 345 + h, z = silindir z'si - out*s. İki bankanın parçası aynıdır, y çevresinde 180° döner.
@@ -181,11 +182,11 @@ export function kapakUstu({ THREE, S, K, G, M, CYL, mesh, plugBase, plugAxis, al
     return { me: G.merge(me), pl: G.merge(pl), bo: G.merge(bo) };
   }
 
-  const g = { b: bobin(), e: enjektor(), p: buji() };
+  const g = { b: bobin(), e: enjektor(), p: buji() }, tes = tesisat({ THREE, S, K, G, M, mesh, UC, Y: { kati, icer, daire, kutu } });
   // dört silindire yerleştir: sol banka y çevresinde 180° döner
   function diz(b, geo, m) { const o = inst(geo, m, 4), q = new THREE.Matrix4(); CYL.filter(c => c.bank === b).forEach((c, i) => { q.makeRotationY(b ? Math.PI : 0).setPosition(0, 0, c.z); o.setMatrixAt(i, q); }); return o; }
   const bujiYer = along(g.p.me, plugBase(1), plugAxis(1), 0), serYer = along(g.p.se, plugBase(1), plugAxis(1), 0);
-  return b => { const r = ray(b), q = pompa(b), v = vvt(b); return {
+  return b => { const r = ray(b), q = pompa(b), v = vvt(b); return { ...tes(b),
     pompa: [mesh(q.me, M.h.celik), mesh(q.pl, M.h.plastic), mesh(q.bo, M.h.aluMach)], sapka: [mesh(q.sp, M.h.plastic), mesh(q.sb, M.h.aluMach)], vvt: [mesh(v.me, M.h.celik), mesh(v.pl, M.h.plastic), mesh(v.bo, M.h.aluMach)],
     bobin: [diz(b, g.b.pl, M.h.plastic), diz(b, g.b.me, M.h.celik)], enjektor: [diz(b, g.e.me, M.brushed), diz(b, g.e.pl, M.black), diz(b, g.e.sl, M.rubber)],
     buji: [diz(b, bujiYer, M.steel), diz(b, serYer, M.ceramic)], ray: [mesh(r.ce, M.h.celik), mesh(r.pl, M.h.plastic), mesh(r.bo, M.h.aluMach)] }; };
