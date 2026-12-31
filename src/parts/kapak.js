@@ -2,12 +2,17 @@
 // Yükseklikler 0012'ye oturtulan kameradan okundu (pay ±5 mm). Eksenler: z = sıra ortasından uzaklık (+ arka), u = + egzoz, h = birleşme düzleminden yukarı. mm.
 // Kabuk bir yükseklik alanıdır; alan hataya göre üçgenlenir (düz yer seyrek, köşe sık). Boslar, kule ve kovanlar ayrı katıdır.
 export const KAPAK = {
-  SIRT: { E: 34, I: 43 }, TABAN: 24, KULE_H: 100,                                    // sırt tepeleri ve orta kanal, kule tepesi (0012)
+  SIRT: { E: 34, I: 43 }, TABAN: 24,                                                 // sırt tepeleri ve orta kanal (0012)
   CIVATA_E: [[-230, 75], [-98, 89], [-4, 90], [93, 91], [217, 83]],                  // kafa tarafında ölçüldü (0012)
   CIVATA_V: [[-236, -92], [-158, -85], [-104, -92], [-50, -87], [54, -87], [106, -92], [160, -85]],
 };
+// Yüksek basınç pompası kulesi: dört çizimden birlikte ölçüldü (0012 ve 0023 sol, 0021 ve 0027 sağ). Eksen emme eksantriğinden geçer, V'ye 21° yatıktır (±2).
+// Yerel eksenler: p = banka boyunca (solda +z, sağda -z: sağ kapağınki 180° dönüktür), q = egzoz yönü, t = kule ekseni, sıfırı eksantrik ekseni.
+export const KULE = { egim: 21 * Math.PI / 180, boy: 91.5, r: 17.8, kulak: 37.5, bur: 43 * Math.PI / 180, z: b => b ? 25.5 : -31.5, makara: 8,
+  ayak: [[-84, -13], [-79, 27], [69, 26]], ayakT: 63 };                             // şapkanın üç ayağı (0012 ve 0021'de aynı eğimde duran boslar)
+export const kuleYer = (b, J = 345, u0 = -57) => { const c = Math.cos(KULE.egim), e = Math.sin(KULE.egim), s = b ? 1 : -1, z = KULE.z(b); return (p, q, t) => [-s * (u0 + q * c - t * e), J + q * e + t * c, z + s * p]; };
 export function kapakYap({ THREE, S, K, G }) {
-  const J = S.JOINT, C = [-156, -52, 52, 156], TAU = Math.PI * 2, KU = b => [b ? -12 : -3, -57];     // KU: kule ekseni (z, u); iki kapakta 1-2 cm kaçık okundu
+  const J = S.JOINT, C = [-156, -52, 52, 156], TAU = Math.PI * 2;
   const yF = u => 90 * Math.pow(Math.max(0, 1 - Math.pow(Math.min(1, Math.abs(u - 12) / 112), 2.6)), 1 / 2.6);   // arka flanşın dış hattı (h)
   const sm = (a, b, k) => { const d = Math.abs(a - b), m = a > b ? a : b; return d < k ? m + (k - d) * (k - d) / (4 * k) : m; };
   const st = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -29,10 +34,10 @@ export function kapakYap({ THREE, S, K, G }) {
       L.push([c - 2 * s, 44, 42, 7.2, 0], [c + 52 * s, 88, 35, 7.4, 0]);                                            // bobinin iki ayağı (0021, 0030; kapak-ustu.js)
       if (b ? i > 0 : i < 3) L.push([c - 47 * s, 19.5, 46, 7.2, 0, 68]); if (b ? i < 3 : i > 0) L.push([c + 22 * s, -25, 46, 7.2, 0, 68]);   // yakıt rayının altı ayağı: uzun boslar, tepe h 68 (0021, 0022, 0030 birlikte)
       if (i !== 1 && i !== 3) L.push([c + 27, -43, 42, 7, 0]);
-      if (i % 2 === 0) L.push([c + 38, -68, 38, 6.6, 0]);
+      if (i === 0) L.push([c + 38, -68, 38, 6.6, 0]);
     });
     for (const z of b ? [-91, -14, 90] : [-117, -13, 91]) L.push([z, 92, 24, 7.2, 1]);   // CIVATA_E'nin orta üçü; bobin ayağının yanına 3-19 mm kaydırıldı
-    for (const [z, u] of KAPAK.CIVATA_V.slice(1)) L.push([z, u, Math.abs(z) < 60 && z < 0 || z > 150 ? 48 : 24, 6.8, Math.abs(z) < 60 && z < 0 || z > 150 ? 0 : 1]);
+    for (const [z0, u] of KAPAK.CIVATA_V.slice(1)) { const k = z0 === (b ? -50 : 54), z = !b && k ? 44 : z0, y = k || z > 150; L.push([z, u, y ? 48 : 24, 6.8, k || !y ? 1 : 0]); }   // kulenin çift ayaklı yanındaki cıvata yüksek bosta (0012, 0021)
     L.push([-236, -90, 34, 8.2, 1], [-226, 74, 29, 8.2, 1], [-222, -14, 38, 7, 1], [-236, 28, 38, 7, 1], [203, -30, 41, 6, 1], [200, 6, 36, 6, 1]);
     const f = alan(b, 0, true); for (const q of L) q[2] = Math.max(q[2], f(q[0], q[1]) + 4);          // hiçbir bos kabuğa gömülmesin
     return L;
@@ -147,21 +152,27 @@ export function kapakYap({ THREE, S, K, G }) {
       else koyu.push(G.at(new THREE.CircleGeometry(3.05, 10).rotateX(-Math.PI / 2), p[0], J + h - 6.8, p[2])); }
     // enjektör kovanları: silindir merkezinde, boydan boya açık
     for (const c of C) { const p = W(c, S.INJ.u, 0); red.push(G.at(G.lathe([[15, -3], [20, -3], [20.6, 26], [20, 35], [18.8, 36], [16, 36], [15, 35]], 26, true), p[0], J, p[2])); }
-    // yüksek basınç pompası kulesi: iki kulaklı flanş, 27° dönük; sağ kapakta ters yönde (0012 ve 0027)
-    { const s = b ? 1 : -1, a0 = Math.atan2(34, 61) * s, dir = [Math.cos(a0), Math.sin(a0)], o = W(...KU(b), 0), n = 40;
-      const kont = (R, r, L) => Array.from({ length: n }, (_, i) => { const t = i / n * TAU, c = Math.cos(t), q = Math.sin(t); let e = R; for (const k of [-1, 1]) e = Math.max(e, k * c * L + Math.sqrt(Math.max(0, r * r - (L * q) ** 2)) * (Math.abs(L * q) < r ? 1 : -9));
-        for (const k of [-1, 1]) if (k * c > 0) { const be = Math.acos((R - r) / L), n1 = Math.sign(q || 1) * be, w = Math.atan2(q, k * c), cc = Math.cos(w - n1); if (Math.abs(w) < be && cc > 0) { const x = R / cc; const tx = x * Math.cos(w), lim = L + r * Math.cos(be); if (tx > R * Math.cos(be) && tx < lim) e = Math.max(e, x); } } return [c * e, q * e]; });
-      const kat = [[8, 31, 11, 35], [24, 28, 9, 33], [56, 25, 7.6, 31], [84, 24, 7.2, 30.5], [88.5, 25.6, 9.6, 35], [99, 25.6, 9.6, 35], [100, 24.8, 8.8, 35]].map(([h, R, r, L]) => kont(R, r, L).map(([p, q]) => { const zz = p * dir[0] - q * dir[1], uu = p * dir[1] + q * dir[0]; return [o[0] + X(uu), J + h, o[2] + zz]; }));
-      const P = [], don = out > 0 ? -1 : 1; const q3 = (A, B, D) => don > 0 ? P.push(...A, ...B, ...D) : P.push(...A, ...D, ...B);
-      for (let k = 1; k < kat.length; k++) for (let i = 0; i < n; i++) { const j = (i + 1) % n, A = kat[k - 1][i], B = kat[k - 1][j], c = kat[k][i], D = kat[k][j]; q3(A, c, B); q3(B, c, D); }
-      const T = kat[kat.length - 1], bor = (i, h, r = 19) => { const t = Math.atan2(T[i][2] - o[2], T[i][0] - o[0]); return [o[0] + Math.cos(t) * r, J + h, o[2] + Math.sin(t) * r]; };
-      for (let i = 0; i < n; i++) { const j = (i + 1) % n; q3(T[i], bor(i, 100), T[j]); q3(T[j], bor(i, 100), bor(j, 100)); q3(bor(i, 100), bor(i, 40), bor(j, 100)); q3(bor(j, 100), bor(i, 40), bor(j, 40)); q3(bor(i, 40), [o[0], J + 40, o[2]], bor(j, 40)); q3(kat[0][j], [o[0], J + 8, o[2]], kat[0][i]); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); red.push(g);
-      for (const k of [-1, 1]) { const zz = 35 * k * dir[0], uu = 35 * k * dir[1]; koyu.push(G.at(new THREE.CircleGeometry(3.6, 14).rotateX(-Math.PI / 2), o[0] + X(uu), J + 100.15, o[2] + zz)); }
-      // yan yüzlerde çapraz destek kaburgaları ve cepler
-      const yn = (p, q, h) => [o[0] + X(p * dir[1] + q * dir[0]), J + h, o[2] + p * dir[0] - q * dir[1]];
-      for (const k of [-1, 1]) for (const [p0, h0, p1, h1] of [[-25, 86, -4, 30], [25, 86, 4, 30], [-28, 84, -29, 26], [28, 84, 29, 26]]) { const R = h => 24 + (88 - h) * .07, y = (p, h) => Math.max(8, Math.sqrt(Math.max(60, R(h) ** 2 - p * p * .55))) * k; const n0 = [X(k * dir[0]), 0, -k * dir[1]]; red.push(G.kab([yn(p0, y(p0, h0) - k, h0), yn((p0 + p1) / 2, y((p0 + p1) / 2, (h0 + h1) / 2) - k, (h0 + h1) / 2), yn(p1, y(p1, h1) - k, h1)], 2.6, 5, n0)); }
-      red.push(G.bos(yn(0, 20, 58), yn(0, 29, 58), 6.5, 5.6, 3)); koyu.push(yer(G.cyl([0, 0, 0], [0, .4, 0], 3, 3, 12), yn(0, 28.9, 58), [X(dir[0]), 0, -dir[1]])); }
+    // yüksek basınç pompası kulesi: V'ye yatık, iki kulaklı flanş (0012, 0021, 0027)
+    { const Y = kuleYer(b, J), H = KULE.boy, ka = [Math.cos(KULE.bur), Math.sin(KULE.bur)], L0 = KULE.kulak, D = (a, c, t) => Y(a * ka[0] - c * ka[1], a * ka[1] + c * ka[0], t);   // a: kulak yönü, c: ona dik
+      // kesit: iki kulak yayı, arada hafif içbükey boyun, ortada delik çevresi (0021)
+      const kont = (R, r, L) => { const q = [], bo = Math.max(r, R * .62); for (const k of [1, -1]) { const pt = (a, y) => q.push([k * a, k * y]); for (let i = 0; i < 8; i++) { const w = (-.5 + i / 7) * Math.PI; pt(L + Math.cos(w) * r, Math.sin(w) * r); } pt(R * .88 + (L - R * .88) * .42, r + (bo - r) * .55); for (let i = 0; i < 8; i++) { const w = (.22 + i / 7 * .56) * Math.PI; pt(Math.cos(w) * R, Math.sin(w) * R); } pt(-(R * .88 + (L - R * .88) * .42), r + (bo - r) * .55); } return q; };
+      const kati = (kat, alt, ust) => { const P = [], m = kat[0].length, q3 = (...v) => P.push(...v.flat()); for (let k = 1; k < kat.length; k++) for (let i = 0; i < m; i++) { const j = (i + 1) % m, [A, B, c, d] = [kat[k - 1][i], kat[k - 1][j], kat[k][i], kat[k][j]]; q3(A, B, c); q3(B, d, c); }
+        for (const [K0, ters] of [[alt && kat[0], 1], [ust && kat[kat.length - 1], 0]]) if (K0) for (let i = 1; i < m - 1; i++) ters ? q3(K0[0], K0[i + 1], K0[i]) : q3(K0[0], K0[i], K0[i + 1]);
+        let vol = 0; const o = [0, 1, 2].map(i => kat.flat().reduce((t, v) => t + v[i], 0) / kat.flat().length); for (let i = 0; i < P.length; i += 9) { const v = k => [P[i + k] - o[0], P[i + k + 1] - o[1], P[i + k + 2] - o[2]], [x, y, z] = [v(0), v(3), v(6)]; vol += x[0] * (y[1] * z[2] - y[2] * z[1]) + x[1] * (y[2] * z[0] - y[0] * z[2]) + x[2] * (y[0] * z[1] - y[1] * z[0]); }
+        if (vol < 0) for (let i = 0; i < P.length; i += 9) for (let k = 0; k < 3; k++) { const x = P[i + 3 + k]; P[i + 3 + k] = P[i + 6 + k]; P[i + 6 + k] = x; }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g; };
+      const cem = (r, t) => kont(1, 1, 1).map(([a, c], i, l) => { const [x, y] = kont(25, 12, L0)[i], g = Math.hypot(x, y); return D(x / g * r, y / g * r, t); }), kk = (R, r, L, t) => kont(R, r, L).map(([a, c]) => D(a, c, t)), r0 = KULE.r;
+      red.push(kati([cem(r0, 16), kk(35, 16, 20, 16), kk(30, 12, 24, 34), kk(25.5, 8.5, 31, 56), kk(24.5, 8.5, 34, 66), kk(25, 12, L0, 72.5), kk(25.4, 12.4, L0, 74), kk(25.4, 12.4, L0, H - 1.2), kk(24.4, 11.4, L0, H), cem(r0 + 1.2, H), cem(r0, H - 1.6), cem(r0, 16)], false, false));
+      // kulakların altından tabana inen perdeler; egzoz yanında iki kıvrık kanat komşu yatak cıvatalarına iner, aralarında girinti kalır (0012, 0021)
+      for (const k of [-1, 1]) red.push(kati([-1, 1].map(y => (k > 0 ? [[16, 4], [47, 4], [41, 26], [40, 50], [44, 70], [16, 73]] : [[16, 24], [38, 24], [38, 34], [39.5, 50], [44, 70], [16, 73]]).map(([a, t]) => D(k * a, y * (t < 10 ? 9 : 6.4 - t * .02), t))), true, true));
+      for (const [k, yol] of [[-1, [[73, -22, 14, -12, 4], [60, -29, 21, -14, 6], [46, -41, 27, -16, 8], [32, -56, 30, -18, 10], [18, -64, 31, -20, 10]]], [1, [[73, 13, 31, 8, 12], [60, 14, 33, 8, 12], [46, 19, 34, 9, 12], [32, 29, 33, 12, 12], [18, 38, 31, 16, 12]]]]) red.push(kati(yol.map(([t, p, q, p1, q1]) => { const l = Math.hypot(p - p1, q - q1), x = (q - q1) / l * 2.6, y = -(p - p1) / l * 2.6; return [Y(p + x, q + y, t), Y(p - x, q - y, t), Y(p1 - x * 1.6, q1 - y * 1.6, t), Y(p1 + x * 1.6, q1 + y * 1.6, t)]; }), true, true));
+      // yan ağızlı bos (0012/13 tapası)
+      { const f = (ro, r) => Array.from({ length: 14 }, (_, i) => { const w = i / 14 * TAU; return D(Math.cos(w) * r, ro, H - 13 + Math.sin(w) * r); }); red.push(kati([f(16, 9), f(33, 7.4), f(35, 6.6)], false, true)); koyu.push(kati([f(35.1, 3.2), f(35.3, 3.2)], false, true)); }
+      // flanş yüzündeki delikler ve hafifletme cepleri
+      const ust = q => { const P = []; for (let i = 1; i < q.length - 1; i++) P.push(...D(...q[0], H + .15), ...D(...q[i], H + .15), ...D(...q[i + 1], H + .15)); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); const N = g.attributes.normal; if (N.getY(0) < 0) { const A = g.attributes.position.array; for (let i = 0; i < A.length; i += 9) for (let k = 0; k < 3; k++) { const x = A[i + 3 + k]; A[i + 3 + k] = A[i + 6 + k]; A[i + 6 + k] = x; } g.computeVertexNormals(); } return g; };
+      for (const k of [-1, 1]) koyu.push(ust(Array.from({ length: 12 }, (_, i) => [k * L0 + Math.cos(i / 12 * TAU) * 3.4, Math.sin(i / 12 * TAU) * 3.4])), ust([[k * 25.5, 2.5 * k], [k * 30, 3 * k], [k * 27, 10 * k]]), ust(Array.from({ length: 8 }, (_, i) => [k * 28 + Math.cos(i / 8 * TAU) * 1.9, -k * 5.5 + Math.sin(i / 8 * TAU) * 1.9])));
+      // şapkanın üç ayak bosu: kuleyle aynı eğimde
+      for (const [p, q] of KULE.ayak) { const f = (r, t) => Array.from({ length: 14 }, (_, i) => { const w = i / 14 * TAU; return Y(p + Math.cos(w) * r, q + Math.sin(w) * r, t); }), T = KULE.ayakT; red.push(kati([f(12.5, T - 48), f(9.2, T - 14), f(8.6, T - .8), f(7.8, T), f(3.2, T), f(3.2, T - 7)], false, true)); koyu.push(kati([f(3.1, T - 6.9), f(3.1, T - 6.8)], false, true)); } }
     // eksantrik algılayıcı flanşları: egzoz sırtının iki ucunda, üçgen kulaklı
     for (const [z, k] of [[-205, 1], [207, -1]]) { const p = W(z, 73, 17), d = [X(.76), .6, -k * .25], sek = new THREE.Shape(); const pts = [[0, 0, 16.5], [k * 21, -6, 8]]; const hull = []; for (let i = 0; i < 48; i++) { const t = i / 48 * TAU; let e = null, eb = -1e9; for (const [x, y, r] of pts) { const v = x * Math.cos(t) + y * Math.sin(t) + r; if (v > eb) { eb = v; e = [x + r * Math.cos(t), y + r * Math.sin(t)]; } } hull.push(e); } sek.setFromPoints(hull.map(q => new THREE.Vector2(...q)));
       const g = G.extrude(sek, -16, 9, { holes: [{ x: 0, y: 0, r: 10.5 }], bevel: 1, seg: 12 }); red.push(G.yasla(g, p, d, [0, 1, 0]));

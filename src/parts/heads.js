@@ -1,4 +1,4 @@
-import { kapakYap } from './kapak.js';
+import { kapakYap, KULE } from './kapak.js';
 import { kapakUstu, UC } from './kapak-ustu.js';
 // Silindir kafaları, supap mekanizması, eksantrikler, külbütör kapakları, yakıt ve ateşleme (F154 FA, DOHC 32 supap).
 // Banka-yerel eksenler: x = out*u, y = v (silindir ekseni), z = dünya z. Ölçüler mm.
@@ -174,7 +174,7 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
   // ---------- eksantrik mili ----------
   function camGeo(t) {
     const cyl = CYL.filter(c => c.bank === t.b), l = [], zr = yatakZ(t.b);
-    const kz = t.b ? -12 + S.BANK_OFFSET : -3 - S.BANK_OFFSET;
+    const kz = KULE.z(t.b);
     l.push(G.ring([0, 0, -238], [0, 0, 250], 11.5, 6.5, 20));
     if (t.kind === 'I') {                   // yüksek basınç pompasının üçlü kamı: kulenin altında, 2. ile 3. silindir arasında (yeri 0012)
       const tri = []; for (let i = 0; i < 90; i++) { const a = i / 90 * Math.PI * 2, r = 16 + 1.4 * Math.cos(3 * a); tri.push([Math.cos(a) * r, Math.sin(a) * r]); }
@@ -241,15 +241,11 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
     add(bank, 'bobin', 'Ateşleme bobini', 'yakit', 'Kapağın egzoz yanında, silindir aralarındaki çukura yatan yassı bobin; iki cıvatayla kapağa bağlanır, alt ucundaki dirsekli lastik boğazla bujiye iner. Biçim ve yer parça çizimi 0021 ve 0030’dan (±4 mm).', 'cizim', [150 * out, 330, 0], ...u.bobin);
     add(bank, 'yakit-rayi', 'Yakıt rayı (350 bar)', 'yakit', 'Çelik ortak ray: yüksek basınçlı benzini dört enjektöre eşit dağıtır. Altı ayakla kapağa bağlanır; giriş rekoru arkada, basınç algılayıcısı öndedir (parça çizimi 0022; yükseklik payı ±8 mm).', 'cizim', [0, 470, 0], ...u.ray);
 
-    // yüksek basınç pompası (eski biçim, sonraki adımda yenilenecek)
-    const pu = S.CAM.I.u, pv = S.CAM.I.v;
-    const kz = b ? -12 + S.BANK_OFFSET : -3 - S.BANK_OFFSET, kv = J + 100, x = X(pu);            // kule ekseni ve tepesi (0012, kapak.js)
-    const gr = UC.giris(b), hp = G.pipe([[x, kv + 37, kz], [X(pu + 4), kv + 52, kz + 10], [X(pu + 14), kv + 50, kz + 60], [X(gr.u - 26), J + gr.h + 30, gr.z - 30], [X(gr.u - 14), J + gr.h + 14, gr.z], [X(gr.u), J + gr.h, gr.z]], 4.2, 0, { seg: 26, rad: 9, tension: .4 });   // geçici boru: gerçek yolu 0023
-
-    const body = [G.cyl([x, kv + .3, kz], [x, kv + 6, kz], 23, 22, 36), G.cyl([x, kv + 6, kz], [x, kv + 31, kz], 17, 16.5, 32), G.cyl([x, kv + 31, kz], [x, kv + 36, kz], 14, 12, 32)];
-    const pbolt = [G.cyl([x, kv + 35, kz], [x, kv + 42, kz], 7, 7, 6), G.cyl([X(pu - 13), kv + 20, kz], [X(pu - 20), kv + 20, kz], 8, 8, 6)];
-    const plunger = new THREE.Group(); plunger.add(mesh(G.merge([G.cyl([0, 0, kz - 5], [0, 0, kz + 5], 5, 5, 20), G.cyl([0, 2, kz], [0, 22, kz], 9, 9, 20), G.cyl([0, 22, kz], [0, 82, kz], 3.5, 3.5, 16), G.at(G.spring(8, 1.2, 44, 6, 60), 0, 22, kz)]), M.steel)); plunger.position.set(x, pv + 22, 0);
-    add(bank, 'yb-pompa', 'Yüksek basınç yakıt pompası', 'yakit', 'Kapağın kulesine oturur (parça çizimi 0012 ve 0023); emme eksantriğinin ortasındaki kamla çalışır, basıncı 350 bara çıkarır. Gövde biçimi ve üç tepeli kam kestirim.', 'tahmin', [0, 470, 0], mesh(G.boxUV(G.merge(body)), M.h.aluDark), mesh(G.merge([...pbolt, hp]), M.h.celik), plunger);
+    // yüksek basınç pompası: kulenin ekseninde, V'ye yatık. Grup eksantrik ekseninde durur, kendi +y'si kule eksenidir; kova yalnız y'de oynar
+    const pg = new THREE.Group(), plunger = new THREE.Group(); pg.position.set(X(S.CAM.I.u), S.CAM.I.v, KULE.z(b)); pg.rotation.z = out * KULE.egim; plunger.add(mesh(G.merge([G.cyl([0, 0, -6], [0, 0, 6], KULE.makara, KULE.makara, 16), G.lathe([[13.5, 2], [16.4, 2], [16.4, 30], [14.4, 30], [14.4, 6], [0, 6]], 20), G.cyl([0, 6, 0], [0, 58, 0], 3.5, 3.5, 10), G.at(G.spring(12.4, 1.6, 34, 4.5, 40), 0, 24, 0)]), M.steel)); pg.add(plunger);
+    add(bank, 'yb-pompa', 'Yüksek basınç yakıt pompası', 'yakit', 'Kapağın V’ye 21° yatık kulesine oturur; emme eksantriğindeki kam makaralı kovayı iter, pompa benzini 350 bara çıkarıp çelik boruyla raya basar. Gövde, solenoid, siyah şapka ve boru parça çizimi 0023’ten, kulenin yeri dört çizimden (±8 mm). Üç tepeli kam kestirim.', 'cizim', [0, 470, 0], ...u.pompa, pg);
+    add(bank, 'pompa-sapkasi', 'Pompa şapkası', 'yakit', 'Yüksek basınç pompasını örten siyah plastik kapüşon; kuleyle aynı eğimdeki üç bosa cıvatalanır, vadi yanı soket ve boru için açıktır. Biçim parça çizimi 0023’ten, ayak yerleri 0012 ve 0021’den.', 'cizim', [0, 620, 0], ...u.sapka);
+    add(bank, 'vvtsolenoid', 'VVT solenoidleri', 'kafa', 'Kapağın arka ucunda iki yağ valfi: her biri bir eksantriğin faz değiştiricisine giden yağı yönetir. Çentikli sürgü, sac gövde ve siyah soket parça çizimi 0012’den.', 'cizim', [0, 380, 60], ...u.vvt);
 
     dyn.push({ b, T, vm, sm, rm, rk, ro, cams, plunger, cyl });
   }
@@ -309,8 +305,8 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
       }
       // pompa pistonu üçlü kamın tepesinde
       if (!d.plunger.parent || d.plunger.parent.visible) {
-        const a = Math.PI / 2 - K.camRot(state.theta, state.vvtI);
-        d.plunger.position.y = S.CAM.I.v + 16 + 1.4 * Math.cos(3 * a) + 5;
+        const a = Math.PI / 2 + K.out(d.b) * KULE.egim - K.camRot(state.theta, state.vvtI);
+        d.plunger.position.y = 16 + 1.4 * Math.cos(3 * a) + KULE.makara;
       }
     }
   }
