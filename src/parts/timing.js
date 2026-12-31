@@ -1,11 +1,10 @@
 // Arka (volan tarafı) zamanlama tahriki: her banka için iki kademeli zincir, VVT fazlayıcıları, raylar, gergiler ve arka kapak.
 // Kademe 1: krank 24d -> ara dişli 32d. Kademe 2: ara 24d -> eksantrik 36d. Toplam 24/32*24/36 = 1/2 (tam).
-import { YAZI, ETIKET } from '../materials.js';
+import KP from './veri/arka-kapak.js';
 export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
   const root = new THREE.Group();
   const PI = Math.PI, TAU = PI * 2, D = PI / 180, P = 8, V2 = (x, y) => new THREE.Vector2(x, y);
   const rp = n => P * n / TAU, T = { crank: 24, big: 32, small: 24, cam: 36 };
-  const zl = (pts, seg = 48) => G.at(G.lathe(pts, seg, true), 0, 0, 0, PI / 2);
   const toW = (b, x, y) => { const a = K.bankRot(b); return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)]; };
   const camLocal = (b, k) => [K.out(b) * S.CAM[k].u, S.CAM[k].v];
 
@@ -115,62 +114,57 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
   for (const c of chains) { c.m = [innerG, outerG].map(g => { const o = new THREE.InstancedMesh(g, M.chain, c.n / 2); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.frustumCulled = false; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 150, c.z), 450); cg.add(o); return o; }); }
   root.add(reg(cg, { id: 'zincir', ad: 'Zamanlama zincirleri', layer: 'zamanlama', guven: 'tahmin', patla: [0, 0, 170], bilgi: 'Her banka için iki kademeli, yaklaşık 8 mm hatveli burçlu zincir; dişlilerle tam eşzamanlı ilerler.' }));
 
-  // ---------------- arka zincir kapağı ----------------
-  const coverCircles = shrink => { const c = (p, r) => ({ x: p[0], y: p[1], r: r - shrink });
-    const list = [c([0, 0], 72)];
-    const R = [c(toW(0, 0, DI), 80), c(toW(0, ...camLocal(0, 'E')), 62), c(toW(0, ...camLocal(0, 'I')), 62)], L = [c(toW(1, 0, DI), 80), c(toW(1, ...camLocal(1, 'I')), 62), c(toW(1, ...camLocal(1, 'E')), 62)];
-    list.push(R[0], R[1], R[2], { ...R[0] }, { ...L[0] }, L[1], L[2], { ...L[0] }); return list; };
-  const outer = belt(coverCircles(0)).pts.slice(0, -1).map(p => [p[0], p[1]]), inner = belt(coverCircles(4.5)).pts.slice(0, -1).map(p => [p[0], p[1]]);
-  const clean = l => l.filter((p, i) => { const q = l[(i + 1) % l.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > .4; });
-  const domes = [0, 1].flatMap(b => ['I', 'E'].map(k => ({ b, p: toW(b, ...camLocal(b, k)) })));
-  const cov = [G.extrude(clean(outer), 250, 294.2, { holes: [clean(inner)] }),
-    G.extrude(clean(outer), 294, 299, { bevel: 1.2, holes: [{ x: 0, y: 0, r: 36 }, ...domes.map(d => ({ x: d.p[0], y: d.p[1], r: 50.5 }))] })];
-  const covDark = [], cbolts = [], sol = [], solB = [], cable = [], yz = [], ARKA = [0, 0, 1];
-  const yazi = (k, en, p, n, up) => { const b = YAZI[k]; return G.yasla(G.yama(en, en * b[3] / b[2], b, 512, 512, true), p, n, up); };
-  // çevre dudağı (kalıp ayrım kenarı) ve blok arasındaki conta hattı
-  cov.push(G.extrude(clean(outer), 298.6, 302.4, { bevel: 1.1, holes: [clean(belt(coverCircles(5.2)).pts.slice(0, -1).map(p => [p[0], p[1]]))] }));
-  covDark.push(G.extrude(clean(belt(coverCircles(-.8)).pts.slice(0, -1).map(p => [p[0], p[1]])), 248.8, 250.6, { holes: [clean(inner)] }));
-  const domeProf = [[54.5, 298], [54.5, 317], [53, 320.5], [49, 323.5], [44, 325], [40, 328], [15, 328], [13, 329.5], [0, 329.5], [0, 323.5], [40, 323.5], [46, 321], [50, 316], [50, 298]];
-  for (const d of domes) {
-    const [x, y] = d.p;
-    cov.push(zl(domeProf, 64).translate(x, y, 0), G.ring([x, y, 298], [x, y, 304], 58.5, 53.5, 64), G.ring([x, y, 324], [x, y, 330], 30, 25, 40));
-    for (let i = 0; i < 5; i++) { const a = K.bankRot(d.b) + (i * 72 + 54) * D; cov.push(G.extrude([[17, -2.2], [39, -2.2], [39, 2.2], [17, 2.2]], 326.5, 330.5, { bevel: 1 }).rotateZ(a).translate(x, y, 0)); }
-    for (let i = 0; i < 6; i++) { const a = K.bankRot(d.b) + (i * 60 + 15) * D; cbolts.push(G.bolt([x + 56.2 * Math.cos(a), y + 56.2 * Math.sin(a), 304], [0, 0, 1], 4, { flange: false, h: 2.6 })); }
-    // VVT solenoidi + konnektör
-    sol.push(G.cyl([x, y, 329], [x, y, 333], 14, 14, 6), G.cyl([x, y, 333], [x, y, 342], 10.5, 10.5, 24), G.cyl([x, y, 342], [x, y, 344], 8.5, 7, 24));
-    const u = toW(d.b, 0, 1);
-    solB.push(G.rbox(12, 22, 9, 2).rotateZ(K.bankRot(d.b)).translate(x + u[0] * 17, y + u[1] * 17, 338));
+  // ---------------- arka kapak: zincir muhafazası + volan yuvası (tek döküm) ----------------
+  // Çizim 0006 (dış yüz) ve 0007 (iç yüz). Döküm tools/arka-kapak.mjs ile üretilir (kapalı katı); burada üstündeki torna ve bağlantı parçaları var.
+  {
+    const F = 318, u8 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;                // F: volan flanşı düzlemi
+    const P0 = new Int16Array(u8(KP.P)), N0 = new Int8Array(u8(KP.N)), I0 = KP.nv < 65536 ? new Uint16Array(u8(KP.I)) : new Uint32Array(u8(KP.I));
+    // frezeli yüzler: flanş düzlemi ile cıvata ve delik bosajlarının tepeleri (0006'da düz, dökümden açık)
+    const goz = [...KP.civata, ...KP.ic].map(([x, y, z, r]) => [x, y, z, (r || 10) + 1]), ham = [], frz = [];
+    for (let q = 0; q < I0.length; q += 3) { const a = I0[q] * 3, b = I0[q + 1] * 3, c = I0[q + 2] * 3, ux = P0[b] - P0[a], uy = P0[b + 1] - P0[a + 1], uz = P0[b + 2] - P0[a + 2], vx = P0[c] - P0[a], vy = P0[c + 1] - P0[a + 1], vz = P0[c + 2] - P0[a + 2], nz = ux * vy - uy * vx; let m = false;
+      if (nz > .985 * Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, nz)) { const z = (P0[a + 2] + P0[b + 2] + P0[c + 2]) / 150, x = (P0[a] + P0[b] + P0[c]) / 150, y = (P0[a + 1] + P0[b + 1] + P0[c + 1]) / 150; m = z > F - .7 || goz.some(k => Math.abs(z - k[2]) < .7 && Math.hypot(x - k[0], y - k[1]) < k[3]); }
+      (m ? frz : ham).push(a, b, c); }
+    const al = (L, duz) => { const g = new THREE.BufferGeometry(), A = new Float32Array(L.length * 3), B = new Float32Array(L.length * 3); L.forEach((s, i) => { for (let k = 0; k < 3; k++) { A[i * 3 + k] = P0[s + k] / 50; B[i * 3 + k] = duz ? +(k === 2) : N0[s + k] / 127; } }); g.setAttribute('position', new THREE.BufferAttribute(A, 3)); g.setAttribute('normal', new THREE.BufferAttribute(B, 3)); return g; };
+    // z ekseni çevresinde torna: profil boyunca da yumuşak normal (kıvrım açısı 38 dereceden büyükse keskin kenar)
+    const torna = (x0, y0, pr, n) => { const nn = pr.slice(1).map((q, i) => { const dr = q[0] - pr[i][0], dz = q[1] - pr[i][1], l = Math.hypot(dr, dz) || 1; return [dz / l, -dr / l]; }), A = [], B = [], or = (a, b) => { if (!a || !b) return a || b; if (a[0] * b[0] + a[1] * b[1] < .79) return null; const l = Math.hypot(a[0] + b[0], a[1] + b[1]); return [(a[0] + b[0]) / l, (a[1] + b[1]) / l]; };
+      for (let i = 1; i < pr.length; i++) { const m = nn[i - 1], m0 = or(nn[i - 2], m) || m, m1 = or(m, nn[i]) || m, [r0, z0] = pr[i - 1], [r1, z1] = pr[i];
+        for (let k = 0; k < n; k++) { const a = k / n * TAU, b = (k + 1) / n * TAU, K = (r, z, w, h) => { A.push(x0 + r * Math.cos(w), y0 + r * Math.sin(w), z); B.push(h[0] * Math.cos(w), h[0] * Math.sin(w), h[1]); };
+          if (r0 > 0) { K(r0, z0, a, m0); K(r0, z0, b, m0); K(r1, z1, b, m1); } if (r1 > 0) { K(r0, z0, a, m0); K(r1, z1, b, m1); K(r1, z1, a, m1); } } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(B, 3)); return g; };
+    // flanşlı inbus vida (0006/3, 7, 8): baş tabanı x,y,z'de
+    const vida = (x, y, z, d) => { const n = 12, w = (x * 7.1 + y * 3.7) % TAU, A = [], B = [], h = d * .98, R = d * .82, H = (r, q, m) => Array.from({ length: m }, (_, i) => { const a = w + i / m * TAU; return [r * Math.cos(a), r * Math.sin(a), q]; });
+      const it = (p, nr) => { A.push(x + p[0], y + p[1], z + p[2]); B.push(...nr); }, kus = (a, b, nr, nz, duz) => { const m = a.length; for (let i = 0; i < m; i++) { const k = (i + 1) % m, o = (i + .5) / m * TAU + w, N = q => { const g = duz ? o : Math.atan2(q[1], q[0]); return [nr * Math.cos(g), nr * Math.sin(g), nz]; }; for (const q of [a[i], a[k], b[k], a[i], b[k], b[i]]) it(q, N(q)); } };
+      kus(H(d * 1.08, 0, n), H(d * 1.06, d * .14, n), 1, 0); kus(H(d * 1.06, d * .14, n), H(R, d * .26, n), .35, .94); kus(H(R, d * .26, n), H(R, h - .7, n), 1, 0); kus(H(R, h - .7, n), H(R - .8, h, n), .7, .7);
+      const u = H(R - .8, h, n), v = H(d * .42, h, 6), t = H(d * .42, h - d * .45, 6), uz = [0, 0, 1]; for (let i = 0; i < 6; i++) { const k = (i + 1) % 6; for (const q of [u[i * 2], u[i * 2 + 1], v[i], u[i * 2 + 1], v[k], v[i], u[i * 2 + 1], u[(i * 2 + 2) % n], v[k]]) it(q, uz); } kus(v, t, -1, 0, true); for (let i = 1; i < 5; i++) for (const q of [t[0], t[i], t[i + 1]]) it(q, uz);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(A, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(B, 3)); return g; };
+    const dok = [al(ham)], isl = [al(frz, true)], lst = [], cel = [];
+    // fazlayıcı kubbelerinin tepeleri (profil üreticideki `don` ile aynı, köşeleri yuvarlatılmış); etekleri dökümün yuvasına 2 mm gömülür
+    for (const b of [0, 1]) for (const k of ['I', 'E']) { const C = F + (b ? 3.5 : 12.5), [x, y] = toW(b, ...camLocal(b, k));
+      dok.push(torna(x, y, [[45.3, C - 18], [45.6, C - 15.7], [45.3, C - 15.2], [43, C - 13.4], [38, C - 12.2], [27, C - 10.6], [23.4, C - 9.6], [21.3, C - 7.4], [19.4, C - 2.6], [18, C - .7], [16, C], [0, C]], 40)); }
+    // delik ağızları: dökümün seyrek üçgenleri küçük deliği köşeli bırakır; frezeli yüz ve delik cidarı torna halkasıyla yuvarlak
+    for (const [x, y, z, r] of KP.ic) isl.push(torna(x, y, [[r - .7, z - .6], [r - .7, z + .12], [3.9, z + .12], [3.9, z - 8.5]], 16));
+    for (const [x, y, z] of KP.yuva) isl.push(torna(x, y, [[13.8, F - .4], [13.8, F + .1], [12.4, F + .1], [12.4, z - .2]], 28));
+    // çevre vidaları (0006/3, M8 x 30; pompa yanındaki uzun 0006/7 aynı baş) ve yuva tabanı
+    for (const [x, y, z, r] of KP.civata) cel.push(vida(x, y, z, (r || 10) < 9 ? 6.2 : 8));
+    // somun + pul + saplama ucu (0006/14, 15). Flanştaki beş büyük yuvada çizimde görülür; tabandaki dört geniş yuvaya da konması tahmin (yuva çapı aynı)
+    const somun = (x, y, z) => cel.push(torna(x, y, [[10, z], [10, z + 1.6], [4, z + 1.6]], 16), G.bolt([x, y, z + 1.6], [0, 0, 1], 9.6, { flange: false, h: 8 }), torna(x, y, [[4.9, z + 8], [4.9, z + 12.4], [4, z + 13.2], [0, z + 13.2]], 12));
+    for (const [x, y, z] of KP.yuva) somun(x, y, z);
+    for (const [x, y, z, r] of KP.taban) r > 11 ? somun(x, y, z) : cel.push(vida(x, y, z, 8));
+    // uzun saplamalar: elektrik motorundan geçip şanzımana gider. Boylar 0006'nın kamerasından okundu (139 ve 122 mm, pay ±5); çizim birer örnek gösterir,
+    // adedi (7 düz + 2 merkezleyen) flanştaki delik çaplarından çıkarıldı: tahmin
+    const Z = F - 22; KP.delik.forEach(([x, y, r], i) => { if (i < 3) return;
+      cel.push(r > 7 ? torna(x, y, [[7, F - 6], [7, F + 2.5], [5.5, F + 2.8], [5.5, F + 9], [4.2, F + 13], [4.2, F + 58], [5.6, F + 63], [5.6, F + 82], [4, F + 84], [5, F + 85.5], [5, F + 99], [4.2, F + 100], [0, F + 100]], 12)
+        : torna(x, y, [[4.9, Z], [4.9, F + 3], [4.4, F + 4.5], [4.9, F + 6], [4.9, F + 13], [3.9, F + 18], [3.9, Z + 118], [4.9, Z + 122], [4.9, Z + 138], [4.1, Z + 139], [0, Z + 139]], 12)); });
+    // krank arka keçesi (0006/2): çelik gövde, içeride lastik dudak
+    cel.push(torna(0, 0, [[51.2, 288], [51.2, 300.2], [50.4, 300.8], [48.6, 300.8], [48.6, 298.6]], 48)); lst.push(torna(0, 0, [[48.7, 298.4], [47.6, 299.8], [46.6, 299.8], [46.2, 297], [45, 296.4], [44, 298.8], [43.3, 298.4], [43.2, 294], [45, 289.5], [51, 288.5]], 48));
+    // yağ pompası zincirinin kapağındaki tapa ve contası (0006/5, 4)
+    cel.push(torna(194, -30, [[17.6, 291], [17.6, 292.2], [15.6, 292.2], [15.6, 299], [14.6, 300], [5, 300], [5, 295], [0, 295]], 26));
+    // karter havalandırma rekoru ve pulu (0006/16, 17): yalnız sol bankada; hortumu yağ tankına gider, burada yok
+    { const [x, y, z] = KP.rekor; cel.push(torna(x, y, [[12, z - .2], [12, z + 1.2], [9, z + 1.2]], 20), G.cyl([x, y, z + 1.2], [x, y, z + 10], 15.6, 15.6, 6), torna(x, y, [[11.4, z + 9.8], [12.6, z + 12], [12.6, z + 24], [11, z + 26], [11, z + 29], [12.8, z + 31.5], [12.8, z + 34], [11.6, z + 38], [9.6, z + 38], [9.6, z + 14], [0, z + 14]], 22)); }
+    const cg2 = new THREE.Group(); cg2.add(mesh(G.merge(dok), M.h.alu), mesh(G.merge(isl), M.h.aluMach), mesh(G.merge(cel), M.h.celik), mesh(G.merge(lst), M.h.rubber));
+    root.add(reg(cg2, { id: 'zincirkapak', ad: 'Arka kapak ve volan yuvası', layer: 'zamanlama', guven: 'cizim', patla: [0, 0, 300],
+      bilgi: 'İki bankanın zincirlerini ve volanı tek parçada örten döküm alüminyum kapak. Tepelerdeki dört kubbe supap zamanlayıcıların üstünü kapatır; ortadaki yuvarlak yuvaya volan girer, arkasına elektrik motoru bağlanır.' }));
   }
-  for (const b of [0, 1]) {
-    const s = b ? -1 : 1, I = toW(b, ...camLocal(b, 'I')), E = toW(b, ...camLocal(b, 'E')), u = toW(b, 0, 1), end = p => [p[0] + u[0] * 27, p[1] + u[1] * 27, 338];
-    const w = toW(b, 1, 0), dis = (p, d, k = 0, z = 339) => [p[0] + u[0] * d + w[0] * k, p[1] + u[1] * d + w[1] * k, z]; // konnektörden dışa çıkıp geniş yayla dönen kablolar
-    cable.push(G.kilif([dis(E, 27), dis(E, 42), dis(E, 58, -24, 337), dis(E, 62, -64, 334), dis(I, 58, 24, 337), dis(I, 42, 4), dis(I, 27, 3)], 3.8));
-    // ana tesisat: kapağın V tarafındaki bağlantı kutusuna iner
-    cable.push(G.kilif([dis(I, 27, -4), dis(I, 40, -5), dis(I, 51, -22), [s * 186, 356, 337], [s * 150, 338, 332], [s * 108, 292, 318], [s * 70, 248, 312], [s * 62, 222, 304]], 4.6));
-    solB.push(G.rbox(22, 26, 12, 3).translate(s * 62, 218, 304));
-    // kol üzerinde döküm kaburgaları
-    const c = toW(b, 0, DI);
-    for (const p of [I, E]) { const dx = p[0] - c[0], dy = p[1] - c[1], l = Math.hypot(dx, dy), q = f => [c[0] + dx * f, c[1] + dy * f]; const a = q(12 / l), e = q(1 - 55 / l); cov.push(G.kab([[a[0], a[1], 298.7], [e[0], e[1], 298.7]], 3.8, 5.4, ARKA)); }
-    // krank yuvasından ve kolun iki yanından çevreye giden takviye ağı
-    const cl = Math.hypot(c[0], c[1]), ux = c[0] / cl, uy = c[1] / cl, R = (r, w) => [ux * r - uy * w, uy * r + ux * w, 298.7];
-    for (const [p, q] of [[R(166, -16), R(cl - 20, -8)], [R(166, 16), R(cl - 20, 8)], [R(cl, 18), R(cl + 4, 72)], [R(cl, -18), R(cl + 4, -72)], [R(168, -58), R(cl - 6, -66)], [R(168, 58), R(cl - 6, 66)], [R(cl + 20, 6), R(cl + 74, 34)], [R(cl + 20, -6), R(cl + 74, -34)]]) cov.push(G.kab([p, q], 3.2, 4.4, ARKA));
-    const up = [ux, uy, 0]; yz.push(yazi(b ? 'ad' : 'hacim', b ? 66 : 70, [...R(188, 0).slice(0, 2), 299.15], ARKA, up), yazi('saat', 24, [...R(cl - 24, b ? 38 : -38).slice(0, 2), 299.15], ARKA, up), yazi('parca', 58, [...R(cl - 24, b ? -40 : 40).slice(0, 2), 299.15], ARKA, up));
-    cov.push(G.bos([c[0], c[1], 298.8], [c[0], c[1], 303], 16.5, 15.5, 4, 24)); cbolts.push(G.bolt([c[0], c[1], 303], [0, 0, 1], 9, { h: 4 }));
-  }
-  // çevre cıvata boşları (MGU adaptörünün oturduğu r 100..160 halkası hariç)
-  const bp = belt(coverCircles(3)).pts; let next = 20;
-  for (let i = 1; i < bp.length; i++) while (bp[i][2] >= next) { const f = (next - bp[i - 1][2]) / (bp[i][2] - bp[i - 1][2]), x = bp[i - 1][0] + (bp[i][0] - bp[i - 1][0]) * f, y = bp[i - 1][1] + (bp[i][1] - bp[i - 1][1]) * f, r = Math.hypot(x, y); next += 56;
-    if (r > 96 && r < 162) continue; cov.push(G.cyl([x, y, 285], [x, y, 303.4], 7.6, 7.3, 18)); cbolts.push(G.bolt([x, y, 303.4], [0, 0, 1], 5.8, { h: 4 })); }
-  // krank arka keçesi ve kapağı
-  cov.push(zl([[36, 297], [68, 297], [68, 299.3], [66, 300], [36, 300]], 64));
-  for (let i = 0; i < 8; i++) { const a = (i * 45 + 22.5) * D; cbolts.push(G.bolt([61 * Math.cos(a), 61 * Math.sin(a), 300], [0, 0, 1], 5, { flange: false, hex: false, h: 2.6 })); }
-  covDark.push(G.ring([0, 0, 294], [0, 0, 299.6], 36.2, 30.15, 56));
-  const coverG = new THREE.Group();
-  coverG.add(mesh(G.boxUV(G.merge(cov)), M.h.alu), mesh(G.merge(cbolts), M.h.aluMach), mesh(G.merge(covDark), M.h.rubber), mesh(G.merge(yz), M.h.yazi));
-  root.add(reg(coverG, { id: 'zincirkapak', ad: 'Arka zincir kapağı', layer: 'zamanlama', guven: 'foto', patla: [0, 0, 300], bilgi: 'Döküm alüminyum arka kapak: zincir tahrikini yağ içinde kapatır; her banka tepesindeki iki yuvarlak kabarık fazlayıcıları örter.' }));
-  const sg = new THREE.Group();
-  sg.add(mesh(G.merge(sol), M.h.aluMach), mesh(G.merge(solB), M.h.plastic), mesh(G.merge(cable), M.h.oluklu));
-  root.add(reg(sg, { id: 'vvtsolenoid', ad: 'VVT solenoidleri', layer: 'zamanlama', guven: 'foto', patla: [0, 0, 370], bilgi: 'Motor kontrol ünitesinin sürdüğü yağ valfleri fazlayıcıya giden basıncı ayarlar.' }));
 
   // ---------------- animasyon ----------------
   const obj = new THREE.Object3D();
