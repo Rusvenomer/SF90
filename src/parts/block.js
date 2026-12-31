@@ -1,13 +1,16 @@
 // Motor bloğu, alt yatak tavası, kuru karter, ön aksesuarlar, yağlama/soğutma, yağ tankı ve şanzıman.
+import { sehpa } from './sehpa.js';
+import { YAZI, ETIKET } from '../materials.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
+export function build(ctx) {
+  const { THREE, S, K, G, M, CYL, reg, mesh } = ctx;
   const root = new THREE.Group(), H = M.h, PI = Math.PI;
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
   const lerp = (t, x) => { if (x <= t[0][0]) return t[0][1]; for (let i = 1; i < t.length; i++) if (x <= t[i][0]) return t[i - 1][1] + (t[i][1] - t[i - 1][1]) * smooth((x - t[i - 1][0]) / (t[i][0] - t[i - 1][0])) ; return t[t.length - 1][1]; };
   // malzeme -> geometri listesi; her grup tek mesh'e birleşir
-  const bag = () => { const m = new Map(); const b = (mat, ...g) => { if (!m.has(mat)) m.set(mat, []); m.get(mat).push(...g); }; b.group = () => { const h = new THREE.Group(); for (const [mat, l] of m) h.add(mesh(G.boxUV(G.merge(l)), mat)); return h; }; return b; };
+  const bag = () => { const m = new Map(); const b = (mat, ...g) => { if (!m.has(mat)) m.set(mat, []); m.get(mat).push(...g); }; b.group = () => { const h = new THREE.Group(); for (const [mat, l] of m) h.add(mesh(mat.userData.detay?.[1] === 'uv' && mat !== H.carbon || mat === H.etiket ? G.merge(l) : G.boxUV(G.merge(l)), mat)); return h; }; return b; };
   const part = (b, parent, meta) => parent.add(reg(b.group(), meta));
   const poly = (pts, z0, z1, o) => G.extrude(pts, z0, z1, o);
   const rrect = (x0, y0, x1, y1, r, n = 5) => { const p = []; [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 1], [x0 + r, y0 + r, 2], [x1 - r, y0 + r, 3]].forEach(([cx, cy, q]) => { for (let i = 0; i <= n; i++) { const a = (q + i / n) * PI / 2; p.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } }); return p; };
@@ -15,9 +18,12 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
   const slab = (pts, y0, y1, { holes = [], bevel = 0, seg = 20 } = {}) => G.at(poly(pts.map(([x, z]) => [x, -z]), y0, y1, { bevel, seg, holes: holes.map(h => ({ x: h.x, y: -h.z, r: h.r })) }), 0, 0, 0, -PI / 2);
   const bolt = (p, n, d = 8) => { const u = V3(...n).normalize(), a = V3(...p); return G.merge([G.bolt(a.clone().addScaledVector(u, d * .15), u, d, { flange: false }), G.cyl(a, a.clone().addScaledVector(u, d * .18), d * 1.12, d * 1.05, 10)]); };
   const tube = (pts, ro, ri = 0, o = {}) => G.pipe(pts, ro, ri, { seg: 24, rad: 12, tension: .35, ...o });
+  const yazi = (k, en, p, n, up) => { const b = YAZI[k]; return G.yasla(G.yama(en, en * b[3] / b[2], b, 512, 512, true), p, n, up); };
+  const etiket = (k, en, p, n, up) => { const b = ETIKET[k]; return G.yasla(G.yama(en, en * b[3] / b[2], b, ETIKET.W, ETIKET.H), p, n, up); };
+  const ON = [0, 0, -1];
   // hortum + iki uçta kelepçe
   const hose = (b, pts, r) => { const c = new THREE.CatmullRomCurve3(pts.map(p => V3(...p)), false, 'catmullrom', .35); b(H.rubber, G.pipe(c, r, r - 3.5, { seg: 40, rad: 12 }));
-    for (const t of [.04, .96]) { const p = c.getPointAt(t), d = c.getTangentAt(t); b(H.aluMach, G.ring(p.clone().addScaledVector(d, -5), p.clone().addScaledVector(d, 5), r + 1.8, r - .5, 20), G.cyl(p.clone().add(V3(0, r + 1, 0)), p.clone().add(V3(0, r + 6, 0)), 3, 3, 8)); } };
+    const L = c.getLength(); for (const t of [10 / L, 1 - 10 / L]) b(H.aluMach, G.kelepce(c.getPointAt(t), c.getTangentAt(t), r + .2, 9, t * 5 + r)); };
   // Kapalı katı: indeksli nokta/üçgen listesinden; hacim işaretine göre yön düzeltilir
   function solid(P, I, crease = .7) {
     let vol = 0; const a = V3(), b = V3(), c = V3();
@@ -56,13 +62,13 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
     block(H.aluMach, slab(deck, 213.5, 215, { holes: dh, seg: 20 }));
     // ön/arka alın flanşları
     for (const [z0, z1] of [[-250, -240], [240, 250]]) block(H.alu, poly([[o * -70, 95], [o * 70, 95], [o * 78, 112], [o * 78, 208], [o * -70, 208]], z0, z1, { bevel: 1.5 }));
-    for (const [u, v] of [[-62, 103], [-12, 101], [64, 103], [72, 160], [70, 200], [8, 201], [-62, 201], [-64, 150]]) block(H.alu, G.cyl([o * u, v, -248], [o * u, v, -258], 8.5, 7.5, 12)), block(H.aluMach, bolt([o * u, v, -258], [0, 0, -1], 7));
+    for (const [u, v] of [[-62, 103], [-12, 101], [64, 103], [72, 160], [70, 200], [8, 201], [-62, 201], [-64, 150]]) block(H.alu, G.bos([o * u, v, -249.7], [o * u, v, -258], 8.5, 7.8, 3.5)), block(H.aluMach, bolt([o * u, v, -258], [0, 0, -1], 7));
     { const face = [[-70, 95], [70, 95], [78, 112], [78, 208], [-70, 208]], map = l => l.map(([u, v]) => [o * u, v]);
       const shp = new THREE.Shape(map(face).map(q => new THREE.Vector2(...q))); shp.holes.push(new THREE.Path(map([[-64, 101], [68, 101], [72, 113], [72, 202], [-64, 202]]).map(q => new THREE.Vector2(...q))));
       block(H.alu, G.extrude(shp, -255, -249, { bevel: 1.5 })); }
     // döküm kaburgaları
     for (const [u0, v0, u1, v1] of [[20, 101, 20, 204], [-64, 170, -50, 202], [22, 150, 72, 150], [22, 196, 46, 150], [-46, 101, -14, 128], [-64, 120, -20, 142], [46, 150, 72, 110]])
-      block(H.alu, tube([[o * u0, v0, -251], [o * u1, v1, -251]], 4, 0, { seg: 1, rad: 8 }));
+      block(H.alu, G.kab([[o * u0, v0, -249.6], [o * u1, v1, -249.6]], 3.4, 5, ON));
     // su kör tapaları
     for (const [u, v, R] of [[48, 174, 19], [46, 126, 14]]) { block(H.alu, G.ring([o * u, v, -249], [o * u, v, -259], R + 5, R, 28)); block(H.aluDark, G.cyl([o * u, v, -249], [o * u, v, -253], R + .3, R + .3, 24)); block(H.aluMach, G.ring([o * u, v, -252], [o * u, v, -256], R - 1.5, R - 5, 24)); }
     // cıvatalı kapakçık ve yüksek döküm yastığı
@@ -168,6 +174,8 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
       for (let j = -2; j <= 2; j++) p(H.aluDark, G.at(G.rbox(2.5, 2, 30, 1), -22 + j * 6, -137.5, z)); }
     for (let z = -225; z <= 225; z += 50) for (const k of [1, -1]) p(H.aluMach, bolt([k * 126, -117, z], [0, -1, 0], 7), G.cyl([k * 124, -117, z], [k * 124, -110, z], 6, 6, 12));
     p(H.aluMach, bolt([60, -150, 180], [0, -1, 0], 18));
+    // karter contası: iki döküm arasından taşan siyah hat
+    for (const k of [-1, 1]) p(H.rubber, G.at(new THREE.BoxGeometry(1.2, 1.8, 462), k * 130.2, -110, 0), G.at(new THREE.BoxGeometry(218, 1.8, 1.2), 0, -110, k * 250.2));
     part(p, root, { id: 'karter', ad: 'Kuru karter yağ tavası', layer: 'govde', bilgi: 'Sığ kuru karter: yağ burada birikmez, bölmelerden pompayla çekilir. Bu sayede motor araçta çok alçağa yerleştirilir.', guven: 'tahmin', patla: [0, -240, 0] });
   }
 
@@ -178,13 +186,13 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
     const rim = new THREE.Shape(out.map(q => new THREE.Vector2(...q))); rim.holes.push(new THREE.Path(out.map(([x, y]) => new THREE.Vector2(x * .9, (y - 25) * .91 + 25))));
     f(H.alu, G.extrude(rim, -266, -260, { bevel: 2 }));
     f(H.alu, G.ring([0, 0, -272], [0, 0, -258], 52, 39, 56)); f(H.rubber, G.ring([0, 0, -270], [0, 0, -262], 39, 31, 48));
-    for (let i = 0; i < 10; i++) { const a = (i + .5) / 10 * PI * 2, c = Math.cos(a), s = Math.sin(a); f(H.alu, tube([[c * 52, s * 52, -261], [c * (s > .6 ? 62 : 106), s * (s > .6 ? 150 : 112), -261]], 4.5, 0, { seg: 2, rad: 8 })); }
+    for (let i = 0; i < 10; i++) { const a = (i + .5) / 10 * PI * 2, c = Math.cos(a), s = Math.sin(a); f(H.alu, G.kab([[c * 56, s * 56, -260.6], [c * (s > .6 ? 62 : 106), s * (s > .6 ? 150 : 112), -260.6]], 3.6, 5, ON)); }
     f(H.alu, G.ring([0, 0, -266], [0, 0, -259], 92, 84, 64));
-    out.forEach(([x, y]) => { const q = [x * .95, (y - 25) * .955 + 25]; f(H.alu, G.cyl([...q, -268], [...q, -258], 9, 9, 18)); f(H.aluMach, bolt([...q, -268], [0, 0, -1], 7)); });
+    out.forEach(([x, y]) => { const q = [x * .95, (y - 25) * .955 + 25]; f(H.alu, G.bos([...q, -260.6], [...q, -268], 9, 8.6, 3.5)); f(H.aluMach, bolt([...q, -268], [0, 0, -1], 7)); });
     // bölüm yüzeyleri, takviye kaburgaları, kör tapalar, kapakçıklar (damper/kayış düzlemi temiz)
     for (const k of [1, -1]) {
-      f(H.alu, tube([[k * 40, -112, -261], [k * 122, -112, -261]], 4, 0, { seg: 1, rad: 8 }), tube([[k * 88, -6, -261], [k * 130, -6, -261]], 4, 0, { seg: 1, rad: 8 }));
-      f(H.alu, tube([[k * 28, 92, -261], [k * 34, 122, -261], [k * 58, 160, -261]], 4, 0, { seg: 8, rad: 8 }), tube([[k * 62, 72, -261], [k * 108, 42, -261]], 4, 0, { seg: 1, rad: 8 }));
+      f(H.alu, G.kab([[k * 40, -112, -260.6], [k * 122, -112, -260.6]], 3.4, 4.6, ON), G.kab([[k * 88, -6, -260.6], [k * 130, -6, -260.6]], 3.4, 4.6, ON));
+      f(H.alu, G.kab([[k * 28, 92, -260.6], [k * 34, 122, -260.6], [k * 58, 160, -260.6]], 3.4, 4.6, ON), G.kab([[k * 62, 72, -260.6], [k * 108, 42, -260.6]], 3.4, 4.6, ON));
       f(H.alu, G.ring([k * 104, -46, -260], [k * 104, -46, -267], 19, 13, 28)); f(H.aluDark, G.cyl([k * 104, -46, -260], [k * 104, -46, -263], 13.3, 13.3, 20)); f(H.aluMach, G.ring([k * 104, -46, -262], [k * 104, -46, -265], 11.5, 8, 20));
       f(H.alu, poly(rrect(k * 90 - 22, -140, k * 90 + 22, -117, 8, 3), -266, -259, { bevel: 2 }));
       for (const d of [-14, 14]) f(H.aluMach, bolt([k * 90 + d, -128.5, -266], [0, 0, -1], 6));
@@ -192,6 +200,9 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
       for (const y of [112, 130]) f(H.aluMach, bolt([k * 66, y, -265], [0, 0, -1], 6));
     }
     f(H.alu, poly(rrect(-22, 96, 22, 116, 7, 3), -267, -259, { bevel: 2 })); for (const x of [-14, 14]) f(H.aluMach, bolt([x, 106, -267], [0, 0, -1], 5));
+    f(H.yazi, yazi('ad', 76, [0, -127, -261.05], ON), yazi('saat', 25, [-62, -118, -261.05], ON), yazi('alasim', 44, [62, -98, -261.05], ON), yazi('no', 40, [-62, -98, -261.05], ON));
+    out.forEach(([x, y], i) => { const a = i * 1.7, q = [x * .95 + Math.cos(a) * 7.2, (y - 25) * .955 + 25 + Math.sin(a) * 7.2]; f(H.etiket, G.yasla(G.yama(3.4, 1.5, i % 5 === 2 ? ETIKET.boya : ETIKET.boyaY, ETIKET.W, ETIKET.H), [...q, -268.6], ON, [Math.sin(a), Math.cos(a), 0])); });
+    f(H.rubber, G.extrude(out.map(([x, y]) => [x + Math.sign(x) * .7, y + (y > 0 ? .7 : -.7)]), -250.4, -249));
     part(f, root, { id: 'on_kapak', ad: 'Ön kapak', layer: 'govde', bilgi: 'Krank ön keçesini taşıyan ve aksesuarlara bağlantı yüzeyi veren döküm kapak. Zamanlama zinciri bu motorda arkadadır.', guven: 'tahmin', patla: [0, 0, -150] });
   }
 
@@ -228,6 +239,7 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
     t(H.alu, G.ring([64, 204, -310], [64, 204, -292], 16, 12, 24), tube([[50, 196, -268], [26, 196, -267], [16, 188, -267]], 11, 7.5));
     hose(t, [[-34, 160, -268], [-78, 180, -292], [-130, 170, -320], [-200, 110, -305]], 16);
     t(H.alu, tube([[-22, 166, -268], [-38, 160, -268]], 20, 15));
+    for (const [p, d] of [[[215, 120, -300], [.5, -.78, .35]], [[-200, 110, -305], [-.72, -.66, .2]]]) t(H.tapa, G.yon(G.lathe([[0, -14], [12, -14], [12.6, -2], [18.5, -1.5], [19, 2], [18, 3.4], [6, 3.4], [5, 7.5], [0, 7.5]], 24), p, d));
     part(t, root, { id: 'termostat', ad: 'Termostat gövdesi', layer: 'yag', bilgi: 'Motor soğukken suyu kısa devrede dolaştırır, ısınınca radyatörlere yönlendirir.', guven: 'tahmin', patla: [80, 180, -250] });
   }
 
@@ -249,7 +261,7 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
     part(p, root, { id: 'yag_pompasi', ad: 'Yağ pompası paketi', layer: 'yag', bilgi: 'Tek mil üzerinde çok kademeli kuru karter pompası: emiş kademeleri karter bölmelerini boşaltır, basınç kademesi yağlamayı besler.', guven: 'tahmin', patla: [-190, -60, -60] });
     const l = bag();
     hose(l, [[x, y, z + 6], [-172, -95, -40], [-178, -110, 100], [-178, -110, 200], [-178, -100, 250], [-180, -30, 318], [-172, 85, 345], [-125, 155, 362], [-64, 195, 372]], 14);
-    hose(l, [[x - 28, y + 3, -226], [-192, -40, -215], [-190, 10, -150], [-176, 0, -40], [-150, -26, 20], [-121, -52, 30]], 11);
+    hose(l, [[x - 28, y + 3, -226], [-198, -62, -205], [-200, -60, -140], [-194, -58, -70], [-170, -50, -10], [-146, -50, 15], [-121, -52, 30]], 11);
     l(H.alu, G.ring([-134, -52, 30], [-114, -52, 30], 18, 8, 24), G.ring([-70, 196, 372], [-54, 200, 374], 25, 14, 28));
     for (const [zz, yy] of [[20, -104], [186, -110]]) l(H.aluMach, G.ring([-178, yy, zz - 6], [-178, yy, zz + 6], 21, 13.5, 24), tube([[-160, yy, zz], [-118, yy + 2, zz]], 4, 0, { seg: 2, rad: 8 }));
     part(l, root, { id: 'yag_hat', ad: 'Yağ hatları', layer: 'yag', bilgi: 'Pompadan tanka dönüş ve basınçlı yağ besleme hatları.', guven: 'tahmin', patla: [-230, -30, 60] });
@@ -258,11 +270,12 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
   // ================= FİLTRE VE EŞANJÖR =================
   {
     const f = bag(), x = 164, z = -170;
-    f(H.alu, slab(rrect(x - 40, z - 45, x + 36, z + 45, 30), -34, -8, { bevel: 5 }), G.at(G.rbox(30, 22, 60, 6), 122, -22, z));
+    f(H.alu, slab(rrect(x - 40, z - 45, x + 36, z + 45, 30, 12), -34, -8, { bevel: 5 }), G.at(G.rbox(30, 22, 60, 6), 122, -22, z));
     f(H.black, G.at(G.lathe([[0, 0], [24, 0], [33, 7], [35, 14], [35, 82], [38, 84], [38, 96], [33, 96], [32, 84], [32, 14], [22, 4], [0, 4]], 48, true), x, -128, z));
     for (let i = 0; i < 4; i++) f(H.black, G.ring([x, -108 + i * 16, z], [x, -102 + i * 16, z], 36.5, 34, 48));
     f(H.black, G.at(G.extrude(G.gearShape(19, 12, 3), 0, 9), x, -128, z, PI / 2));
     for (const [a, b] of [[-28, -30], [-28, 30], [26, -30], [26, 30]]) f(H.aluMach, bolt([x + a, -8, z + b], [0, 1, 0], 7));
+    f(H.etiket, G.yasla(G.sar(54, 27, ETIKET.barkod, ETIKET.W, ETIKET.H, 36.8), [x + 36.8 * .5, -82, z - 36.8 * .866], [.5, 0, -.866]));
     part(f, root, { id: 'yag_filtresi', ad: 'Yağ filtresi', layer: 'yag', bilgi: 'Basınç hattındaki yağı yataklara ve eksantriklere gitmeden önce süzer.', guven: 'tahmin', patla: [200, -40, -40] });
     const e = bag();
     for (let i = 0; i < 12; i++) e(H.aluMach, slab(rrect(130, -74, 184, 56, 12), -90 + i * 6, -87 + i * 6));
@@ -270,7 +283,7 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
     e(H.alu, slab(rrect(128, -78, 187, 60, 14), -23, -13, { bevel: 3 }), slab(rrect(128, -78, 187, 60, 14), -100, -90, { bevel: 3 }), G.at(G.rbox(24, 40, 100, 5), 122, -54, -9));
     for (const zz of [-62, 44]) for (const xx of [138, 176]) e(H.aluMach, bolt([xx, -13, zz], [0, 1, 0], 6));
     for (const zz of [-48, 30]) e(H.alu, G.ring([160, -13, zz], [160, 6, zz], 14, 9, 24));
-    hose(e, [[160, 4, -48], [162, 22, -58], [168, 28, -92], [162, -2, -135], [163, -10, -158]], 12);
+    hose(e, [[158, -52, -74], [158, -51, -94], [158, -30, -108], [158, -21, -130]], 11); e(H.aluMach, bolt([160, 5, -48], [0, 1, 0], 13));
     hose(e, [[160, 4, 30], [164, 18, 48], [166, -8, 78], [158, -54, 112], [154, -60, 170], [168, -34, 250], [180, -6, 300], [176, 45, 338], [140, 140, 385], [70, 195, 420]], 12);
     part(e, root, { id: 'esanjor', ad: 'Yağ-su eşanjörü', layer: 'yag', bilgi: 'Plakalı ısı değiştirici: yağın ısısını soğutma suyuna aktarır.', guven: 'tahmin', patla: [240, 0, 0] });
   }
@@ -293,7 +306,7 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
     part(t, root, { id: 'yag_tanki', ad: 'Kuru karter yağ tankı', layer: 'yag', bilgi: 'Motordan çekilen yağ burada havasından ayrılıp depolanır; V’nin arkasında, ortada durur.', guven: 'foto', patla: [0, 190, 170] });
 
     // ---- karbon kapak: kendi kesitlerimizden kapalı loft ----
-    const NA = 48, NZ = 76, TH = 4.5, CZ = 440, CR = 50;
+    const NA = 64, NZ = 92, TH = 4.5, CZ = 440, CR = 50;
     const W = [[250, 21], [285, 28], [330, 46], [390, 66], [440, 75], [480, 79], [535, 83], [572, 79]];
     const T = [[250, 383], [300, 352], [345, 327], [390, 324], [500, 327], [540, 320], [572, 298]];
     const Bt = [[250, 360], [300, 312], [345, 250], [420, 236], [540, 232], [572, 244]];
@@ -321,6 +334,12 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
     const c = bag(); c(H.carbon, solid(P, I, .9));
     // kenar fitili
     for (const j of [0, NA]) c(H.black, tube(Array.from({ length: 16 }, (_, i) => { const q = surf(Math.round(i / 15 * NZ), j, 0); return [q[0] * 1.005, q[1], q[2]]; }), 3.2, 0, { seg: 60, rad: 8 }));
+    // çukur bileziği: yüzeyi izleyen işlenmiş çerçeve ve dik iç duvar
+    { const yuz = (x, z) => { const w = lerp(W, z), q = Math.abs(x / w), bot = lerp(Bt, z); let y = bot + (lerp(T, z) - bot) * Math.max(0, 1 - q ** 5) ** .34; y -= 3.5 * Math.exp(-(((q - .62) / .1) ** 2)) * smooth((z - 300) / 60) * smooth((560 - z) / 30); return y + 3.5; };
+      const hp = Array.from({ length: 40 }, (_, i) => { const a = i / 40 * PI * 2, r = 50.5; return [r * Math.cos(a), yuz(r * Math.cos(a), CZ + r * Math.sin(a)) - 1.2, CZ + r * Math.sin(a)]; });
+      const cv = new THREE.CatmullRomCurve3(hp.map(q => V3(...q)), true); c(H.aluMach, G.pipe(cv, 3.1, 0, { seg: 72, rad: 8, closed: true }));
+      const P = [], I = [], n = 72; for (let i = 0; i <= n; i++) { const t = (i % n) / n, q = cv.getPointAt(t), k = 47.6 / 50.5; P.push(q.x * k, q.y, CZ + (q.z - CZ) * k, q.x * k, 299, CZ + (q.z - CZ) * k); if (i) { const b = (i - 1) * 2; I.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const N = g.attributes.normal; if (N.getX(0) * P[0] > 0) { for (let i = 0; i < I.length; i += 3) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; } g.setIndex(I); g.computeVertexNormals(); } c(H.black, g); }
     // çukur iç halkası, boyun ve tırtıklı dolum kapağı
     c(H.black, G.at(G.lathe([[27, 295], [45, 297], [46, 303], [40, 304], [34, 312], [29, 323], [24, 323], [24, 300]], 56, true), 0, 0, CZ));
     const lobed = (R, amp) => Array.from({ length: 144 }, (_, i) => { const a = i / 144 * PI * 2, r = R - amp * Math.max(0, Math.cos(a * 12)) ** 3; return [r * Math.cos(a), r * Math.sin(a)]; });
@@ -363,5 +382,6 @@ export function build({ THREE, S, K, G, M, CYL, reg, mesh }) {
     part(t, root, { id: 'sanziman', ad: '8 ileri çift kavramalı şanzıman', layer: 'sanziman', bilgi: '8 ileri DCT, MGU-K’nın arkasına flanşlanır ve diferansiyeli aynı gövdede taşır. Geri hareket elektrik motorlarıyla sağlanır.', guven: 'tahmin', patla: [0, 0, 320] });
   }
 
+  sehpa(ctx, root);
   return { root, update() {} };
 }
