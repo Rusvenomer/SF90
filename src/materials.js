@@ -408,8 +408,9 @@ if (uHeat > 0.02) {
 
       // Müze kesit yüzeyi: yönlü ışıklandırmalı + anti-aliased 45° teknik tarama + işlenmiş kesit kenar vurgusu
       frag = frag.replace(
-        '#include <opaque_fragment>',
-        `#include <opaque_fragment>
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+// kesit yüzü düz boyanır: PBR hesabına hiç girmeden çık
 if (uCut > 0.5 && !gl_FrontFacing) {
   vec2 hp = vWorldPosCut.xy * 26.0 + vWorldPosCut.z * 11.0;
   float wave = sin((hp.x + hp.y) * 3.14159265);
@@ -421,6 +422,9 @@ if (uCut > 0.5 && !gl_FrontFacing) {
   float rimEdge = smoothstep(0.055, 0.0, clipDist);
   baseCut = mix(baseCut, baseCut * 1.45 + vec3(0.08, 0.06, 0.05), rimEdge * 0.75);
   gl_FragColor = vec4(baseCut * hatch * orient, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  return;
 }`
       );
       s.fragmentShader = frag;
