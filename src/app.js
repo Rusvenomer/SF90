@@ -8,6 +8,8 @@ import { G } from './geo.js';
 import { createMaterials, CLIP } from './materials.js';
 import { createSim } from './sim.js';
 import { createRenderSystem, STUDIOS, QUALITIES } from './render.js';
+import { createUyum, ilkKademe, tahmin, KADEMELER } from './kalite.js';
+import { createOnDerinlik } from './onderinlik.js';
 
 export const LAYERS = {
   govde: 'Blok ve karter', kafa: 'Silindir kafaları', supap: 'Supap mekanizması',
@@ -90,6 +92,9 @@ export async function createApp(host, {
     get isolated() { return iso; },
     get studio() { return rsys.studio; },
     get quality() { return rsys.quality; },
+    get otoKalite() { return rsys.otoKalite; },
+    get olcek() { return rsys.dynamicScale; },
+    get cihaz() { return rsys.cihaz; },
   };
   app.on = (e, f) => (handlers[e] ??= []).push(f);
   const emit = (e, d) => (handlers[e] || []).forEach(f => f(d));
@@ -138,9 +143,12 @@ export async function createApp(host, {
     app.weld = { once: v0, sonra: v1, ms: Math.round(performance.now() - t) };
   }
   app.errors = errors;
+  // Apple ve telefon kartları örtülen pikseli zaten eler; orada kurulmaz
+  app.onDerinlik = rsys.cihaz.karolu ? null : createOnDerinlik(app);
   onProgress(1, '');
 
   const markDirty = () => { renderDirty = true; };
+  app.invalidate = markDirty;
   const updateShadowSpread = () => {
     rsys.setShadowSpread(explode > 0.05 || layers.sanziman?.visible !== false);
   };
@@ -233,8 +241,9 @@ export async function createApp(host, {
     markDirty();
     emit('studio', rsys.studio);
   };
-  app.setQuality = q => {
+  app.setQuality = q => { // 'auto' ya da QUALITIES anahtarı; elle seçilen kaliteye uyum dokunmaz
     rsys.setQuality(q);
+    uyum?.sifirla();
     markDirty();
     emit('quality', rsys.quality);
   };
@@ -330,8 +339,7 @@ export async function createApp(host, {
   app.resize = () => {
     const w = host.clientWidth, h = host.clientHeight;
     if (!w || !h) return;
-    rsys.resize(w, h);
-    markDirty();
+    if (rsys.resize(w, h)) markDirty();
   };
 
   // Sıfır bellek ayırmalı 3B kamera akustik perspektif bilgisi
@@ -351,7 +359,6 @@ export async function createApp(host, {
     return _acoustic;
   };
 
-  let fr = 0;
   const dirty = () => { rsys.setShadowDirty(); rsys.markAoDirty(); markDirty(); };
   ['layers', 'isolate', 'explode', 'cut', 'mode', 'studio', 'quality'].forEach(e => app.on(e, dirty));
 
@@ -359,17 +366,32 @@ export async function createApp(host, {
   const _lastCamQuat = new THREE.Quaternion();
   const _lastTarget = new THREE.Vector3(Infinity, Infinity, Infinity);
 
+  // Gölge haritası yalnız iç parçalar göründüğünde ve gerçekten yer değiştirdiklerinde yenilenir: çalışırken en çok 6 karede bir
+  // ve en az 5° krank dönüşünde, hareket bitince son konum için bir kez daha.
+  let golgeAci = NaN, golgeKare = 0, aoAci = NaN, oynuyor = false;
+  const aciFark = a => Number.isNaN(a) ? 360 : Math.abs(((st.theta - a) % 720 + 1080) % 720 - 360);
   app.render = () => {
-    if (!st.paused && st.running && (mode !== 'tam' || explode > 0.01) && (fr++ % 6 === 0)) {
-      rsys.setShadowDirty();
-      rsys.markAoDirty();
+    let bekleyen = false;
+    golgeKare++;
+    if (mode !== 'tam' || explode > 0.01 || iso) {
+      const g = aciFark(golgeAci);
+      if (g > 0.01) {
+        if (golgeKare > 5 && (g >= 5 || !oynuyor)) rsys.setShadowDirty();
+        else bekleyen = !oynuyor;
+      }
+      if (aciFark(aoAci) > 0.01 && (mode === 'kesit' || golgeKare % 6 === 0 || !oynuyor)) { rsys.markAoDirty(); aoAci = st.theta; }
     }
+    if (renderer.shadowMap.needsUpdate) { golgeAci = st.theta; golgeKare = 0; }
     rsys.render(mode);
     _lastCamPos.copy(camera.position);
     _lastCamQuat.copy(camera.quaternion);
     _lastTarget.copy(controls.target);
-    renderDirty = false;
+    cizilenIsi = thermalOverride ?? st.exhaustHeat;
+    renderDirty = bekleyen;
+    app.kare++;
   };
+  app.kare = 0;
+  let cizilenIsi = -1;
 
   // Kirli-kontrol (dirty-checked) kinematik senkronizasyon
   let lastTheta = NaN, lastTurbo = NaN, lastLoad = NaN, lastBoost = NaN, lastVvtI = NaN, lastVvtE = NaN;
@@ -394,29 +416,33 @@ export async function createApp(host, {
     return true;
   };
 
-  // Çift yönlü uyarlamalı dinamik çözünürlük ölçeği (yalnızca aktif çizilen karelerde)
-  let slow = 0, cnt = 0;
-  const adapt = (dt, didRender) => {
-    if (pixelRatio || !didRender) return;
-    slow += dt;
-    if (++cnt < 45) return;
-    const avg = slow / cnt;
-    const ds = rsys.dynamicScale;
-    if (avg > 0.038 && ds > 0.70) rsys.setDynamicScale(Math.max(0.70, ds - 0.10));
-    else if (avg < 0.019 && ds < 1.0) rsys.setDynamicScale(Math.min(1.0, ds + 0.08));
-    slow = cnt = 0;
+  // Kalite: 'auto' seçiliyken açılışta ölçülür, sonra kare süresine göre yavaşça uyarlanır (kalite.js)
+  const maxDpr = Object.fromEntries(Object.entries(QUALITIES).map(([k, q]) => [k, q.maxDpr]));
+  const tah = (ms, i, j) => tahmin(ms, i, j, devicePixelRatio || 1, maxDpr);
+  const kademeyeGit = j => { rsys.setKademe(j); markDirty(); emit('quality', rsys.quality); };
+  let uyum = null;
+  app.kaliteBul = () => {
+    if (!rsys.otoKalite || rsys.isSoftware || pixelRatio) return null;
+    if (rsys.kademe !== 1) rsys.setKademe(1);
+    const L = [], t0 = performance.now(); // ilk kareler derleme ve ekran kartının uyanması; en iyisi alınır
+    while (L.length < 3 || (L.length < 8 && performance.now() - t0 < 160)) L.push(rsys.sonda(mode));
+    const ms = Math.min(...L), j = ilkKademe(ms, rsys.cihaz, tah);
+    app.olcum = { ms: +ms.toFixed(1), kademe: j };
+    uyum = createUyum({ kademe: () => rsys.kademe, git: kademeyeGit, sonda: () => rsys.sonda(mode), tah });
+    kademeyeGit(j);
+    return app.olcum;
   };
 
-  let lastDidRender = true;
+  let lastDidRender = true, sonDpr = devicePixelRatio;
   app.tick = dt => {
-    adapt(dt, lastDidRender);
+    if (rsys.otoKalite) uyum?.kare(dt * 1000, lastDidRender, mode);
+    if (devicePixelRatio !== sonDpr) { sonDpr = devicePixelRatio; app.resize(); markDirty(); } // başka ekrana taşındı
     st.step(dt);
 
     // Canlı egzoz termal ışıması: yüksek devir + yükte Inconel manifold kızarır
     const rpmNorm = Math.max(0, (st.rpm - 3200) / (S.REDLINE - 3200));
     const targetHeat = st.running ? Math.min(1.12, Math.pow(rpmNorm, 1.35) * (0.28 + 0.92 * st.load)) : 0;
     const rate = targetHeat > st.exhaustHeat ? dt * 0.72 : dt * 0.28;
-    const prevHeat = st.exhaustHeat;
     if (!st.paused) {
       st.exhaustHeat += (targetHeat - st.exhaustHeat) * Math.min(1, rate);
     }
@@ -424,12 +450,14 @@ export async function createApp(host, {
       ? Math.sin(st.t * 17.3) * 0.65 + Math.sin(st.t * 29.7) * 0.35
       : 0;
     M.setThermal(thermalOverride ?? st.exhaustHeat, pulse);
-    if (!st.paused && (Math.abs(st.exhaustHeat - prevHeat) > 0.001 || (st.exhaustHeat > 0.15 && st.running))) {
+    // soğurken de son çizilen ısıdan gözle ayrıldıkça çiz (donmuş kızıllık kalmasın)
+    if (!st.paused && (Math.abs((thermalOverride ?? st.exhaustHeat) - cizilenIsi) > 0.004 || (st.exhaustHeat > 0.15 && st.running))) {
       renderDirty = true;
     }
 
     const moving = !st.paused && (st.running || st.rpm > 0.5 || st.turboRpm > 5);
     if (moving) renderDirty = true;
+    oynuyor = moving;
 
     app.syncParts(false);
 
@@ -450,6 +478,7 @@ export async function createApp(host, {
     }
 
     emit('tick', dt);
+    app.onDerinlik?.bak();
     if (renderDirty) {
       app.render();
       lastDidRender = true;
@@ -458,7 +487,9 @@ export async function createApp(host, {
     }
   };
 
-  new ResizeObserver(app.resize).observe(host);
+  // boy değişince tuval silinir: aynı anda çiz ki boş kare görünmesin
+  new ResizeObserver(() => { app.resize(); if (renderDirty) app.render(); }).observe(host);
+  renderer.domElement.addEventListener('webglcontextrestored', () => { rsys.yenidenKur(); dirty(); });
   app.resize();
   app.setLayer('sanziman', false);
   app.setView('genel', false);

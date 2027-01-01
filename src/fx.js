@@ -108,6 +108,7 @@ export function createFx(app) {
     const pt = new THREE.PointLight('#ff7b24', 0, 3.8, 2);
     pt.position.set(0, 195, 0);
     pt.userData.noGtao = true;
+    pt.visible = false; // yalnız kesit ve röntgende: sönük de olsa görünür ışık her pikselde hesaplanır
     banks[b].add(pt);
     return pt;
   });
@@ -147,7 +148,7 @@ export function createFx(app) {
     for (const c of [].concat(f.cikis || [])) add(c, 'egzoz', 20, 0.145);
   }
 
-  let user = null, mode = '', t = 0;
+  let user = null, mode = '', t = 0, gorAlev = null, gorAkis = null;
   const api = {
     root,
     get flowOn() { return user ?? app.mode !== 'tam'; },
@@ -163,6 +164,7 @@ export function createFx(app) {
           m.material.blending = mode === 'rontgen' ? THREE.NormalBlending : THREE.AdditiveBlending;
           m.material.needsUpdate = true;
         }
+        for (const l of bankLights) l.visible = mode !== 'tam';
         for (const s of streams) {
           s.p.material.clippingPlanes = planes;
           s.p.material.needsUpdate = true;
@@ -172,6 +174,7 @@ export function createFx(app) {
       const sealedFlames = mode === 'tam' && still && app.layers.govde?.visible !== false && app.layers.kafa?.visible !== false;
       flames.visible = still && !sealedFlames && app.layers.krank?.visible !== false;
       flowRoot.visible = still && api.flowOn;
+      if (flames.visible !== gorAlev || flowRoot.visible !== gorAkis) { gorAlev = flames.visible; gorAkis = flowRoot.visible; app.invalidate(); } // dururken açılıp kapanınca da çizilsin
 
       const bankPeak = [0, 0];
       const bankZ = [0, 0];

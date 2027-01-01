@@ -95,7 +95,7 @@ function icYuzAyikla(app, veri) {
     I.set(Y); g.index.needsUpdate = true; sonuc.push([g, gv * 3, N]); giz += N / 3 - gv; });
   return { sonuc, top, giz };
 }
-const HAREKETLI = new Set(['mgurotor', 'mgumil', 'sanzimanvolani', 'damper', 'volan', 'krank', 'biyel', 'piston', 'zincir', 'wastegate', 'kulbutor', 'supap', 'eksantrik-emme', 'eksantrik-egzoz', 'aradisli', 'fazlayici', 'krankdislisi']);
+export const HAREKETLI = new Set(['mgurotor', 'mgumil', 'sanzimanvolani', 'damper', 'volan', 'krank', 'biyel', 'piston', 'zincir', 'wastegate', 'kulbutor', 'supap', 'eksantrik-emme', 'eksantrik-egzoz', 'aradisli', 'fazlayici', 'krankdislisi']);
 
 export function hacimBagla(app) {
   let parcalar = null, imza = '', tex = null, veri = null, top = null, acik = true, ayik = null, kapali = null;

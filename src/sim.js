@@ -48,7 +48,8 @@ export function createSim() {
     st.power = st.torque * st.rpm / 9549 * 1.35962;       // cv
     st.dTheta = st.paused ? 0 : st.rpm * 6 * dt * st.timeScale;
     st.theta = K.mod(st.theta + st.dTheta, 720);
-    st.turboRpm += (12000 + 148000 * Math.min(1, st.boost / 1.35) - st.turboRpm) * Math.min(1, dt * 3);
+    // motor durunca türbin de durur (eskiden 9500 d/d'de takılıp sahneyi boşuna çizdiriyordu)
+    st.turboRpm += ((st.running ? 12000 : 0) + 148000 * Math.min(1, st.boost / 1.35) - st.turboRpm) * Math.min(1, dt * 3);
     if (!st.running) st.turboRpm *= 1 - Math.min(1, dt * 0.8);
     st.turboAngle = st.paused ? st.turboAngle : (st.turboAngle + st.turboRpm * 6 * dt * st.timeScale * 0.25) % 360;
     st.vvtI = -30 * st.load * Math.max(0, 1 - Math.abs(st.rpm - 3500) / 3500); st.vvtE = 12 * st.load * Math.max(0, 1 - Math.abs(st.rpm - 3000) / 3000);
