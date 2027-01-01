@@ -17,26 +17,31 @@ reuse and remix allowed with attribution).
    - License:        CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
    - Used for:       sf90_idle.wav, sf90_start.wav
 
-2) Source B — Ferrari SF90 Spider (NOVITEC Exhaust)
+2) Source B — Ferrari SF90 Spider (NOVITEC Exhaust — stock-profile shaped)
    - Title:          Ferrari SF90 Spider with Novitec exhaust - engine and exhaust sound (YouTube ZdG3MnSECDY).opus
    - Author/Credit:  NOVITEC (YouTube)
    - Wikimedia URL:  https://commons.wikimedia.org/wiki/File:Ferrari_SF90_Spider_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_ZdG3MnSECDY).opus
    - Original URL:   https://www.youtube.com/watch?v=ZdG3MnSECDY
    - License:        CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
-   - Used for:       sf90_low.wav, sf90_low2.wav, sf90_mid0.wav, sf90_mid1.wav,
-                     sf90_mid2.wav, sf90_high1.wav, sf90_high2.wav,
-                     sf90_pop1.wav, sf90_pop2.wav
+   - Used for:       sf90_on_1800.wav, sf90_on_2400.wav, sf90_on_3300.wav,
+                     sf90_on_4600.wav, sf90_on_5600.wav, sf90_on_6700.wav,
+                     sf90_off_2300.wav, sf90_off_3150.wav, sf90_off_4050.wav,
+                     sf90_off_4800.wav
 
 Modifications made (required attribution under CC BY 3.0):
 - Decoded Ogg Opus streams to 44.1 kHz mono 16-bit PCM WAV.
 - Applied 4th-order Butterworth high-pass filter at 28 Hz to remove subsonic
   wind rumble and removed DC offset.
-- Selected steady-RPM and clean transient segments via harmonic comb analysis.
-- Phase-resampled gently drifting segments onto constant nominal RPM using
-  cubic spline interpolation for wobble-free playback.
-- Constructed seamless loops using cross-correlation phase alignment and
-  equal-power cosine overlap-add blending rolled to natural zero crossings.
-- Normalized RMS loudness and limited peaks cleanly below -1.5 dBFS.
+- Selected speech-free stock startup and extended stock idle segments, and
+  clean steady or gently sweeping high-RPM F154 FA segments up to ~6660 RPM.
+- Phase-stabilized gently sweeping segments onto constant nominal RPM using
+  Viterbi harmonic tracking and cubic spline time-warping.
+- Trimmed every loop to an even integer number of firing cycles with equal-power
+  cosine overlap-add wrapping and zero-phase f4 alignment across all zones.
+- Applied smooth 1-octave minimum-phase spectral envelope shaping to Source B
+  segments to match measured factory stock SF90 Stradale exhaust/GPF timbre.
+- Gently leveled slow macro-envelope drift, normalized RMS loudness, and
+  limited peaks below -1.3 dBFS.
 
 Disclaimer: Neither Hungarian Supercar Spotters, NOVITEC, nor Ferrari S.p.A.
 endorses this independent educational project.
