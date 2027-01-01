@@ -263,10 +263,17 @@ export function build({ THREE, S, K, G, M, CYL, app, reg, mesh }) {
   {
     const hr = [], bg = [], cl = [];
     const hat = (pts, r, r2 = r, u = .5) => { const c = egri(pts); hr.push(G.boru(c, t => t < u - .015 ? r : t > u + .015 ? r2 : r + (r2 - r) * (t - u + .015) / .03, 0, { seg: pts.length > 9 ? 52 : 34, rad: 10 })); if (r2 !== r) bg.push(G.cyl(c.getPointAt(u - .015), c.getPointAt(u + .015), r + 1.8, r + 1.8, 12)); bg.push(...baglanti(c.getPointAt(0), c.getTangentAt(0), r), ...baglanti(c.getPointAt(1), c.getTangentAt(1).negate(), r2)); return c; };
-    for (const s of [1, -1]) { const c = hat([[s * 42, 264, 312], [s * 46, 265, 296], [s * 61, 284, 272], [s * 78, 306, 240], [s * 108, 338, 233], [s * 150, 370, 233], [s * 203, 387, 236], [s * 246, 364, 236], [s * 274, 327, 219], [s * 299, 297, 198], [s * 326, 286, 177], [s * 350, 290, 152], [s * 371, 289, 126], [s * 402, 272, 88], [s * 434, 262, 42], [s * 460, 264, -3]], 10, 7); for (const t of [.42, .62]) cl.push(kelepce(c.getPointAt(t), c.getTangentAt(t), (t < .5 ? 10 : 7) + .2, 7, t * 9)); }
+    // yan hatlar emiş borusuna gider; boru gizliyken (layer 'hava') hat kapağın kenarındaki çabuk bağlantıda biter, dış yarısı boruyla birlikte görünür
+    const dh = [], db = [];
+    for (const s of [1, -1]) { const c = egri([[s * 42, 264, 312], [s * 46, 265, 296], [s * 61, 284, 272], [s * 78, 306, 240], [s * 108, 338, 233], [s * 150, 370, 233], [s * 203, 387, 236], [s * 246, 364, 236], [s * 274, 327, 219], [s * 299, 297, 198], [s * 326, 286, 177], [s * 350, 290, 152], [s * 371, 289, 126], [s * 402, 272, 88], [s * 434, 262, 42], [s * 460, 264, -3]]), EK = .66, ara = (a, b, n) => egri(Array.from({ length: n + 1 }, (_, i) => c.getPointAt(a + (b - a) * i / n).toArray()));
+      const ic = ara(0, EK, 18), dis = ara(EK, 1, 9), u = .5 / EK;
+      hr.push(G.boru(ic, t => t < u - .02 ? 10 : t > u + .02 ? 7 : 10 - 3 * (t - u + .02) / .04, 0, { seg: 36, rad: 10 })); bg.push(G.cyl(ic.getPointAt(u - .02), ic.getPointAt(u + .02), 11.8, 11.8, 12), ...baglanti(ic.getPointAt(0), ic.getTangentAt(0), 10), ...baglanti(ic.getPointAt(1), ic.getTangentAt(1).negate(), 7));
+      dh.push(G.boru(dis, () => 7, 0, { seg: 18, rad: 10 })); db.push(...baglanti(dis.getPointAt(1), dis.getTangentAt(1).negate(), 7));
+      for (const t of [.42, .62]) cl.push(kelepce(c.getPointAt(t), c.getTangentAt(t), (t < .5 ? 10 : 7) + .2, 7, t * 9)); }
     hat([[0, 264, 312], [0, 262, 300], [-26, 258, 282], [-61, 277, 264], [-74, 296, 230], [-72, 300, 190]], 6.5);
     { const c = hat([[-104, 272, 448], [-124, 273, 446], [-134, 274, 428], [-137, 278, 384], [-150, 287, 358], [-178, 298, 350], [-196, 304, 339], [-199, 305, 320]], 11); cl.push(kelepce(c.getPointAt(.09), c.getTangentAt(.09), 11.4, 10, 1)); }
     ekle({ id: 'havalandirma', ad: 'Karter havalandırma hortumları', layer: 'yag', guven: 'cizim', patla: [0, 300, 200], bilgi: 'Tanktaki yağ buharını iki yandan emişe geri taşır. Tanka bağlandıkları yerler çizim 0026’dan; motorun üstünden geçtikleri yol tahmin.' }, [[H.rubber, hr], [H.black, bg], [H.celik, cl]]);
+    ekle({ id: 'havalandirma-dis', ad: 'Karter havalandırma hortumu, emiş ucu', layer: 'hava', guven: 'tahmin', patla: [0, 300, 200], bilgi: 'Havalandırma hortumunun emiş borusuna giden ucu. Yolu tahmin; emiş borusuyla birlikte gösterilir.' }, [[H.rubber, dh], [H.black, db]]);
   }
 
   return { root, update(st) { const a = (6 + 78 * st.load) * D; for (const k of kelebekler) k.rotation.x = a; } };

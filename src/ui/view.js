@@ -40,8 +40,14 @@ export function initView(app, fx, audio) {
   for (const l of Object.values(app.layers)) {
     if (!app.registry.some(r => r.layer === l.id)) continue;
     const c = el('input', { type: 'checkbox', checked: l.visible }); c.addEventListener('change', () => app.setLayer(l.id, c.checked));
+    app.on('layers', () => { c.checked = l.visible; });
     $('#layers').append(el('label', { className: 'check' }, c, l.ad));
   }
+
+  // öndeki borular, filtreler ve intercooler: başta gizli, tek düğmeyle
+  const hava = $('#hava'), syncHava = () => hava.setAttribute('aria-pressed', app.layers.hava.visible);
+  hava.addEventListener('click', () => app.setLayer('hava', !app.layers.hava.visible));
+  app.on('layers', syncHava); syncHava();
 
   // parça listesi
   const parts = new Map(); for (const r of app.registry) if (!parts.has(r.id)) parts.set(r.id, r);
@@ -60,7 +66,7 @@ export function initView(app, fx, audio) {
     for (const it of items) it.b.setAttribute('aria-current', !!p && it.p.id === p.id);
     if (p) {
       if (app.isolated && app.isolated !== p.id) app.setIsolate(p.id);
-      else if (app.layers[p.layer]?.visible === false) { app.setLayer(p.layer, true); $$('#layers label').forEach(l => { if (l.textContent === app.layers[p.layer].ad) l.firstChild.checked = true; }); }
+      else if (app.layers[p.layer]?.visible === false) { app.setLayer(p.layer, true); }
       text($('#cname'), p.ad); text($('#cinfo'), p.bilgi || ''); const t = $('#ctag'); t.className = 'tag ' + p.guven; text(t, GUVEN[p.guven] || 'Kestirim');
     }
     syncIso();

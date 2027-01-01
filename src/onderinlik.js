@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { HAREKETLI } from './hacim.js';
 
 const DURULMA = 350; // ms
-const OYNAR = new Set([...HAREKETLI, 'sehpa']); // sehpa kameraya göre açılıp kapanıyor
+const OYNAR = new Set([...HAREKETLI, 'sehpa', 'sehpa-kol']); // sehpa kameraya göre açılıp kapanıyor
 const BUDANAN = new Set(['turbo', 'egzoz', 'emme', 'yag', 'govde']); // app.js prune(): kesit düzlemiyle tek tek gizlenebilir
 
 export function createOnDerinlik(app) {

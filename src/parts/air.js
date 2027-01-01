@@ -65,7 +65,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
   // Kalıplanmış konnektör: gövde, kilit dili, kablo körüğü. p tabanda, n dışa.
   const fis = (p, n, up, [w, h, d] = [20, 14, 22], kor = 1) => { const l = [G.rbox(w, h, d, 2.2), G.at(G.rbox(w * .42, 3, d * .62, 1), 0, h / 2 + 1, -1), G.at(G.rbox(w + 2.4, h + 2.4, 3, 1.2), 0, 0, -d * .22)]; if (kor) l.push(G.at(G.cyl([0, 0, 0], [0, 0, 9], Math.min(w, h) * .40, Math.min(w, h) * .30, 12), 0, 0, d / 2 - .5)); const g = G.merge(l); g.translate(0, 0, d / 2); return G.yasla(g, p, n, up); };
   const flow = { hava: [], sarj: [], emme: [] };
-  const fc = (list, pts, bank, cyl) => { const c = curve(pts); c.bank = bank; if (cyl !== undefined) c.cyl = cyl; list.push(c); return c; };
+  const fc = (list, pts, bank, cyl) => { const c = curve(pts); c.bank = bank; c.katman = 'hava'; if (cyl !== undefined) c.cyl = cyl; list.push(c); return c; };
 
   for (const b of [0, 1]) {
     const s = K.out(b), cyls = CYL.filter(c => c.bank === b);
@@ -106,7 +106,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       for (let a = 0; a < 6; a++) { const n = V(Math.cos(a * TAU / 6), 0, Math.sin(a * TAU / 6)); n.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), up)); clamp.push(G.bolt(e(58.6).addScaledVector(n, 28.2), up, 4.5)); }
       clamp.push(G.cyl(e(73), e(81), 5, 5, 12), G.cyl(e(81), e(83), 6.2, 5.4, 12));
       rub.push(G.pipe([e(40), e(40).add(P(42, 2, 0)), P(540, 488, -192), P(560, 412, -192), P(530, 342, -190)], 11, 8, { seg: 28, rad: 10 }));
-      group({ id: 'sarj', ad: 'Şarj havası boruları ve intercooler', layer: 'emme', guven: 'tahmin', patla: [s * 260, 40, -130], bilgi: 'Kompresörden çıkan sıcak basınçlı hava yandaki hava-hava intercooler’da soğutulup kelebeğe gider; blow-off valfi gaz kesilince basıncı boşaltır.' },
+      group({ id: 'sarj', ad: 'Şarj havası boruları ve intercooler', layer: 'hava', guven: 'tahmin', patla: [s * 260, 40, -130], bilgi: 'Kompresörden çıkan sıcak basınçlı hava yandaki hava-hava intercooler’da soğutulup kelebeğe gider; blow-off valfi gaz kesilince basıncı boşaltır.' },
         [[H.boru, bor], [H.alu, alu], [H.aluDark, dark], [H.rubber, rub], [H.aluMach, clamp], [H.petek, pet], [H.kaynakAlu, kay], [H.yazi, yz], [H.plastic, blk]]);
       fc(flow.sarj, [...cOut.getSpacedPoints(10), P(690, 45, -55), P(690, 58, -150), P(690, 62, -250), ...cIn.getSpacedPoints(16)], b);
     }
@@ -126,7 +126,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       const c = curve([V(x, y, -66), P(478, 274, -34), P(508, 224, -22), P(540, 162, -40), P(549, 114, -36), P(538, 101, 0), P(528, 100, 34)]);
       const L = c.getLength(); hose(c, [[2, 36], [L - 36, L - 2]], 39, 35.5, blk, rub, clamp);
       for (let i = 0; i < 7; i++) { const t = .3 + i * .03; blk.push(G.pipe(curve([c.getPointAt(t - .008), c.getPointAt(t), c.getPointAt(t + .008)]), 43, 38, { seg: 2, rad: 18 })); }
-      group({ id: 'filtre', ad: 'Hava filtresi ve emiş borusu', layer: 'emme', guven: 'foto', patla: [s * 250, 220, -40], bilgi: 'Motor bölmesinin üst köşelerindeki siyah silindirik filtre kutusu ve körüklü boru; temiz havayı kompresör girişine taşır.' },
+      group({ id: 'filtre', ad: 'Hava filtresi ve emiş borusu', layer: 'hava', guven: 'foto', patla: [s * 250, 220, -40], bilgi: 'Motor bölmesinin üst köşelerindeki siyah silindirik filtre kutusu ve körüklü boru; temiz havayı kompresör girişine taşır.' },
         [[H.black, blk], [H.rubber, rub], [H.aluMach, [...clamp, ...grid, ...elem]]]);
       fc(flow.hava, [V(x, y, -310), V(x, y, -200), ...c.getSpacedPoints(12), P(503, 104, 122)], b);
     }

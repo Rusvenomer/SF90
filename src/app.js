@@ -14,9 +14,11 @@ import { createOnDerinlik } from './onderinlik.js';
 export const LAYERS = {
   govde: 'Blok ve karter', kafa: 'Silindir kafaları', supap: 'Supap mekanizması',
   zamanlama: 'Zincir ve eksantrikler', krank: 'Krank, biyel, piston', emme: 'Emme',
+  hava: 'Hava boruları, filtreler, intercooler',
   egzoz: 'Egzoz', turbo: 'Turbolar', yakit: 'Yakıt ve ateşleme',
   yag: 'Yağlama ve soğutma', hibrit: 'MGU-K (hibrit)', sanziman: 'Şanzıman',
 };
+const GIZLI = new Set(['hava']); // açılışta kapalı: bu parçalar gerçek çizimden değil ve motorun önünü kapatır
 export const VIEWS = { // konum ve hedef, mm
   genel: { ad: 'Genel', p: [1330, 960, 1330], t: [20, 125, 150] },
   arka: { ad: 'Ön çapraz', p: [1080, 760, -1280], t: [0, 110, 0] },
@@ -78,7 +80,7 @@ export async function createApp(host, {
   scene.add(root);
 
   const registry = [], updaters = [], handlers = {};
-  const layers = Object.fromEntries(Object.entries(LAYERS).map(([id, ad]) => [id, { id, ad, visible: true }]));
+  const layers = Object.fromEntries(Object.entries(LAYERS).map(([id, ad]) => [id, { id, ad, visible: !GIZLI.has(id) }]));
   let explode = 0, hi = null, iso = null, tween = null, mode = 'tam', cut = { axis: 'enine', pos: 0.17 };
   let thermalOverride = null;
   let renderDirty = true;
@@ -254,7 +256,7 @@ export async function createApp(host, {
   };
 
   // Kesitte, kesilip atılan yarıda kalan dış parçaların (turbo çarkı, cıvata, kelepçe) havada asılı kalmasını önler
-  const OUTER = new Set(['turbo', 'egzoz', 'emme', 'yag', 'govde']);
+  const OUTER = new Set(['turbo', 'egzoz', 'emme', 'hava', 'yag', 'govde']);
   const bb = new THREE.Box3(), bc = new THREE.Vector3();
   function prune() {
     for (const r of registry) if (OUTER.has(r.layer)) r.obj.traverse(o => {

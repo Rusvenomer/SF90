@@ -138,7 +138,7 @@ export function createFx(app) {
       p.renderOrder = 6;
       p.userData.noGtao = true;
       flowRoot.add(p);
-      streams.push({ p, size, lut, pos, count, cyl, kind, rate, phase: Math.random() });
+      streams.push({ p, size, lut, pos, count, cyl, kind, rate, katman: curve.katman, phase: Math.random() });
     };
     const f = app.flow;
     for (const c of [].concat(f.hava || [])) add(c, 'emme', 26, 0.14);
@@ -229,7 +229,7 @@ export function createFx(app) {
             const c = st.cyl[s.cyl];
             open = s.kind === 'egzoz' ? c.liftE / S.VALVE.E.lift : c.liftI / S.VALVE.I.lift;
           }
-          s.p.visible = moving && open > 0.02;
+          s.p.visible = moving && open > 0.02 && app.layers[s.katman]?.visible !== false;
           if (!s.p.visible) continue;
           s.p.material.size = s.size * 4.2 * app.camera.zoom;
           s.p.material.opacity = s.cyl >= 0 ? Math.min(1, open * 3) : 0.55 + 0.45 * st.load;

@@ -129,7 +129,7 @@ export function hacimBagla(app) {
     ALAN.uAlanK.value.z = app.mode === 'kesit' ? 1 : 0;
     ALAN.uAlanN.value = app.quality === 'performans' ? 2 : 4;
     // iç yüzler yalnız kapalı, tam ve bütün katmanları açık motorda atlanır
-    const kap = app.mode === 'tam' && app.explode < 0.005 && !app.isolated && Object.values(app.layers).every(l => l.visible || l.id === 'sanziman');
+    const kap = app.mode === 'tam' && app.explode < 0.005 && !app.isolated && Object.values(app.layers).every(l => l.visible || l.id === 'sanziman' || l.id === 'hava');
     if (kap && !ayik && tam) { const t = performance.now(); ayik = icYuzAyikla(app, veri); app.icYuz = { toplam: ayik.top, gizli: ayik.giz, ms: Math.round(performance.now() - t) }; kapali = null; }
     if (ayik && kap !== kapali) { kapali = kap; for (const [g, a, n] of ayik.sonuc) g.setDrawRange(0, kap ? a : n); }
     const l = STUDIOS[app.studio]?.yerelIsik; if (l) ALAN.uAlanIsik.value.set(...l);
