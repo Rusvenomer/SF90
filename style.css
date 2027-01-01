@@ -164,3 +164,5 @@ svg{display:block;width:100%;overflow:visible;font-size:13px;fill:var(--pink);fo
 #fps b{font-size:22px;font-weight:800;font-stretch:118%;line-height:1.2}
 #fps span{margin-left:6px;font-weight:600}
 #fps p{font-size:13px;color:var(--muted);white-space:pre-line}
+#p-gorunus .seg button[data-quality]{flex:1 1 auto;padding:0 4px;font-size:12.5px;font-stretch:92%}
+@media (max-width:820px){#fps{left:14px;top:122px}}
