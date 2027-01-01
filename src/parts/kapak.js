@@ -139,7 +139,7 @@ export function kapakYap({ THREE, S, K, G }) {
         const q = dis * s > 0 ? [a, A, c, c, A, B] : [a, c, A, c, B, A]; for (const v of q) { P.push(...v); N.push(nx, 0, nz); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); return { g, cevre, yuzey };
     }
-    const dis = yuz(0, 513, .5, 19000), ic = yuz(5, 65, 2, 2200), red = [dis.g, ic.g], bolts = [], pul = [], koyu = [], sac = [];
+    const dis = yuz(0, 513, .5, 9500), ic = yuz(5, 65, 2, 2200), red = [dis.g, ic.g], bolts = [], pul = [], koyu = [], sac = [];
     if (globalThis.SAY) globalThis.SAY.kabuk = [dis.g.attributes.position.count / 3, ic.g.attributes.position.count / 3];
     { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(dis.yuzey, 3)); g.computeVertexNormals(); pul.push(g); }
     // alt halka: iç ve dış etek arasını kapatan conta yüzü ve dışarı taşan siyah lastik hat
@@ -183,7 +183,7 @@ export function kapakYap({ THREE, S, K, G }) {
     // emme sırtındaki frezeli göbekler
     for (const [z, u, h] of [[-150, -57, 47], [134, -57, 46]]) { const p = W(z, u, 0); red.push(G.at(G.lathe([[15, h - 14], [12.5, h - 2], [11.6, h], [5, h], [5, h - 4], [0, h - 4]], 24), p[0], J, p[2])); }
     // VVT solenoid yuvaları: arka flanşın önünde, 45° arkaya yatık iki ağız (solenoidlerin kendisi sonraki adımda)
-    for (const [z, u, h] of [[216, -16, 44], [214, 16, 38]]) { const p = W(z, u, h), d = [0, .74, .67]; red.push(yer(G.lathe([[10, -14], [15, -14], [14, 16], [13.2, 17], [10.5, 17], [10, 16]], 28, true), p, d)); koyu.push(yer(new THREE.CircleGeometry(10.2, 20).rotateX(-Math.PI / 2), [p[0], p[1] + 7 * d[1], p[2] + 7 * d[2]], d)); }
+    for (const [z, u, h] of [[216, -16, 44], [214, 16, 38]]) { const p = W(z, u, h), d = [0, .85, .53]; red.push(yer(G.lathe([[10, -14], [15, -14], [14, 16], [13.2, 17], [10.5, 17], [10, 16]], 28, true), p, d)); koyu.push(yer(new THREE.CircleGeometry(10.2, 20).rotateX(-Math.PI / 2), [p[0], p[1] + 7 * d[1], p[2] + 7 * d[2]], d)); }
     // arka flanşın dört kulağı: cıvata mile paralel, zincir kapağına girer
     for (const [u, h] of [[-88, 60], [45, 77], [100, 51], [113, 14]]) { const p = W(250, u, h), z1 = p[2] + .2; red.push(G.cyl([p[0], p[1], z1 - 24], [p[0], p[1], z1], 8.2, 8.6, 18)); pul.push(G.cyl([p[0], p[1], z1 - 24.7], [p[0], p[1], z1 - 24], 7, 7, 16)); bolts.push(G.bolt([p[0], p[1], z1 - 24.7], [0, 0, -1], 6, { h: 5 })); }
     { const l = []; for (let i = 0; i <= 26; i++) { const u = 12 - Math.cos(i / 26 * Math.PI) * 110; l.push(W(247, u, Math.max(6, yF(u)) - 1.5)); } red.push(G.kab(l, 2.6, 4, [0, 1, 0], 34));
