@@ -61,7 +61,7 @@ export function build(ctx) {
     // çizim 0004: V kenarı düz ve 88 mm'de, egzoz kenarı silindir aralarında 85, hizalarında 73 mm (dalgalı)
     const deck = [[o * -88, -250]]; for (let i = 0; i <= 50; i++) { const z = -250 + i * 10, a = Math.cos((z - zc[0]) / S.PITCH * PI * 2); deck.push([o * (79 - 5.5 * a), z]); } deck.push([o * -88, 250]);
     block(H.alu, slab(deck, 201, 213.5, { holes: dh, seg: 20 }));
-    block(H.aluMach, slab(deck, 213.5, 215, { holes: dh, seg: 20 }));
+    block(H.alu, slab(deck, 213.5, 215, { holes: dh, seg: 20 })); // döküm pürüzünde: kafanın önünde açıkta kalan şerit parlatılmış malzemeyle güneşi ayna gibi yansıtıyordu
     // ön/arka alın flanşları
     for (const [z0, z1] of [[-250, -240], [240, 250]]) block(H.alu, poly([[o * -70, 95], [o * 70, 95], [o * 78, 112], [o * 78, 208], [o * -70, 208]], z0, z1, { bevel: 1.5 }));
     for (const [u, v] of [[-62, 103], [-12, 101], [64, 103], [72, 160], [70, 200], [8, 201], [-62, 201], [-64, 150]]) block(H.alu, G.bos([o * u, v, -249.7], [o * u, v, -258], 8.5, 7.8, 3.5)), block(H.aluMach, bolt([o * u, v, -258], [0, 0, -1], 7));

@@ -89,10 +89,10 @@ export function tesisat({ THREE, S, K, G, M, mesh, UC, Y: { kati, icer, daire, k
   // ================= gövde kolları: kanaldan arabanın gövdesine çıkan kalın demet (0039), burada kısa kesildi =================
   function kol(b) {
     const out = K.out(b), off = b ? S.BANK_OFFSET : -S.BANK_OFFSET, D = don(b), ka = [], fi = [], W = (z, u, h) => { const v = V(out * u, J + h, z + off).applyMatrix4(D.clone().invert()); return [v.x, v.y, v.z]; }, x = b ? -1 : 1;
-    // sol: kanalın arka ağzından egzoz yanına dolanır, sonra yükselir; sağ: V yanından yükselir
-    const yol = b ? [W(150, 6, 116), W(170, 12, 116), W(196, 34, 108), W(214, 56, 104), W(229, 60, 118), W(236, 48, 142), W(240, 34, 172), W(248, 24, 206), W(262, 18, 236)] : [W(150, 6, 116), W(172, 5, 118), W(196, -10, 118), W(212, -28, 122), W(224, -38, 138), W(234, -42, 166), W(246, -42, 200), W(262, -42, 232)];
+    // kanalın arka ağzından çıkar, havalandırma ile VVT soketlerinin üstünden egzoz yanına geçer; ucundaki soket zincir kapağının düz üstüne (h 90) yatar. Arabada buradan gövdeye uzar.
+    const yol = b ? [W(150, 6, 116), W(170, 12, 117), W(192, 28, 113), W(213, 42, 107.5), W(226, 46, 105.3), W(237, 46, 105)] : [W(150, 6, 116), W(170, 8, 118), W(192, 25, 114), W(213, 41, 107.5), W(226, 46, 105.3), W(237, 46, 105)];
     ka.push(kablo(yol, 9.6, 8, 6));
-    const e = yol[yol.length - 1], g = yol[yol.length - 2], n = e.map((q, i) => q - g[i]), d = eks(e, n), q = kutu(0, 0, 25, 14);   // uçtaki büyük soket (0039, iki kolun ucunda)
+    const e = yol[yol.length - 1], ust = W(237, 46, 205).map((q, i) => q - e[i]), d = eks(e, [0, 0, 1], ust), q = kutu(0, 0, 25, 14);   // uçtaki büyük soket (0039, iki kolun ucunda)
     fi.push(tor([[12.4, -22], [13.4, 4]], d, 7, { alt: false, ust: false }), kati([[2, icer(q, 3)], [6, q], [44, icer(q, -1.6)], [44, icer(q, 2)], [37, icer(q, 2)]], { d }), kati([[8, kutu(0, 15.5, 16, 2.4)], [40, kutu(0, 17, 16, 2.4)]], { d }));
     // V'yi arkadan geçen bağ kolu: iki kanalı birleştirir; ortada eşanjörün üstünden, yağ filtresinin önünden geçer; plenumların arkasından dolanır (0039'daki yükseklik)
     if (!b) ka.push(kablo([W(196, -10, 118), W(214, -34, 112), W(222, -72, 92), W(222, -108, 62), [146, 294, 214], [112, 268, 212], [86, 256, 205], [72, 256, 184], [56, 265, 162], [34, 270, 153], [0, 271, 151], [-36, 269, 152], [-58, 265, 155], [-73, 254, 166], [-82, 245, 196], [-86, 246, 220], [-98, 256, 233], [-118, 276, 235], [-140, 300, 229]], 6.2, 30, 4));
