@@ -1,4 +1,4 @@
-// Motor bloğu, alt yatak tavası, kuru karter, ön aksesuarlar, yağlama/soğutma, yağ tankı ve şanzıman.
+// Motor bloğu, alt yatak tavası, kuru karter, ön aksesuarlar, yağ pompası ve şanzıman (V'nin içi ve yağ tankı: vadi.js).
 import { sehpa } from './sehpa.js';
 import { YAZI, ETIKET } from '../materials.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -208,7 +208,7 @@ export function build(ctx) {
     part(f, root, { id: 'on_kapak', ad: 'Ön kapak', layer: 'govde', bilgi: 'Krank ön keçesini taşıyan ve aksesuarlara bağlantı yüzeyi veren döküm kapak. Zamanlama zinciri bu motorda arkadadır.', guven: 'tahmin', patla: [0, 0, -150] });
   }
 
-  // ================= AKSESUAR KAYIŞI, SU POMPASI, TERMOSTAT =================
+  // ================= AKSESUAR KAYIŞI, SU POMPASI =================
   const PUL = [[0, 0, 76.5], [0, 170, 38], [-156, -82, 30], [112, 52, 23]];
   const hull = pts => { pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), h = l => l.reduce((r, p) => { while (r.length > 1 && cr(r[r.length - 2], r[r.length - 1], p) <= 0) r.pop(); r.push(p); return r; }, []).slice(0, -1); return h(pts).concat(h(pts.slice().reverse())); };
   const around = d => hull(PUL.flatMap(([x, y, r]) => Array.from({ length: 72 }, (_, i) => [x + (r + d) * Math.cos(i / 36 * PI), y + (r + d) * Math.sin(i / 36 * PI)])));
@@ -233,16 +233,6 @@ export function build(ctx) {
     pulley(w, 0, cy, 38, -294);
     for (const k of [1, -1]) { w(H.alu, tube([[k * 26, cy - 24, z], [k * 62, cy - 34, z - 2], [k * 92, 142, -262], [k * 96, 136, -248]], 15, 10.5)); w(H.aluMach, G.ring([k * 96, 136, -257], [k * 96, 136, -249], 22, 12, 28)); for (const e of [-18, 18]) w(H.aluMach, bolt([k * 96 + e, 136, -257], [0, 0, -1], 6)); }
     part(w, root, { id: 'su_pompasi', ad: 'Su pompası', layer: 'yag', bilgi: 'Salyangoz gövdeli santrifüj pompa soğutma suyunu iki silindir sırasının su ceketine basar.', guven: 'tahmin', patla: [0, 110, -250] });
-    const t = bag();
-    t(H.alu, G.at(G.lathe([[13, 0], [27, 0], [30, 6], [30, 28], [22, 40], [16, 42], [16, 56], [12, 56], [12, 38], [23, 26], [23, 6]], 36, true), 64, 204, -252, -PI / 2));
-    t(H.aluMach, G.ring([64, 204, -282], [64, 204, -275], 33, 22, 36));
-    for (let i = 0; i < 3; i++) { const a = i * 2.094 + .5; t(H.aluMach, bolt([64 + 30 * Math.cos(a), 204 + 30 * Math.sin(a), -282], [0, 0, -1], 6)); }
-    hose(t, [[64, 204, -304], [68, 206, -332], [110, 214, -346], [170, 190, -330], [215, 120, -300]], 16);
-    t(H.alu, G.ring([64, 204, -310], [64, 204, -292], 16, 12, 24), tube([[50, 196, -268], [26, 196, -267], [16, 188, -267]], 11, 7.5));
-    hose(t, [[-34, 160, -268], [-78, 180, -292], [-130, 170, -320], [-200, 110, -305]], 16);
-    t(H.alu, tube([[-22, 166, -268], [-38, 160, -268]], 20, 15));
-    for (const [p, d] of [[[215, 120, -300], [.5, -.78, .35]], [[-200, 110, -305], [-.72, -.66, .2]]]) t(H.tapa, G.yon(G.lathe([[0, -14], [12, -14], [12.6, -2], [18.5, -1.5], [19, 2], [18, 3.4], [6, 3.4], [5, 7.5], [0, 7.5]], 24), p, d));
-    part(t, root, { id: 'termostat', ad: 'Termostat gövdesi', layer: 'yag', bilgi: 'Motor soğukken suyu kısa devrede dolaştırır, ısınınca radyatörlere yönlendirir.', guven: 'tahmin', patla: [80, 180, -250] });
   }
 
   // ================= YAĞ POMPASI PAKETİ =================
@@ -267,93 +257,6 @@ export function build(ctx) {
     l(H.alu, G.ring([-134, -52, 30], [-114, -52, 30], 18, 8, 24), G.ring([-90, 217, 432], [-76, 227, 430], 19, 13, 28));
     for (const [zz, yy] of [[20, -104], [186, -110]]) l(H.aluMach, G.ring([-178, yy, zz - 6], [-178, yy, zz + 6], 21, 13.5, 24), tube([[-160, yy, zz], [-118, yy + 2, zz]], 4, 0, { seg: 2, rad: 8 }));
     part(l, root, { id: 'yag_hat', ad: 'Yağ hatları', layer: 'yag', bilgi: 'Pompadan tanka dönüş ve basınçlı yağ besleme hatları.', guven: 'tahmin', patla: [-230, -30, 60] });
-  }
-
-  // ================= FİLTRE VE EŞANJÖR =================
-  {
-    const f = bag(), x = 164, z = -170;
-    f(H.alu, slab(rrect(x - 40, z - 45, x + 36, z + 45, 30, 12), -34, -8, { bevel: 5 }), G.at(G.rbox(30, 22, 60, 6), 122, -22, z));
-    f(H.black, G.at(G.lathe([[0, 0], [24, 0], [33, 7], [35, 14], [35, 82], [38, 84], [38, 96], [33, 96], [32, 84], [32, 14], [22, 4], [0, 4]], 48, true), x, -128, z));
-    for (let i = 0; i < 4; i++) f(H.black, G.ring([x, -108 + i * 16, z], [x, -102 + i * 16, z], 36.5, 34, 48));
-    f(H.black, G.at(G.extrude(G.gearShape(19, 12, 3), 0, 9), x, -128, z, PI / 2));
-    for (const [a, b] of [[-28, -30], [-28, 30], [26, -30], [26, 30]]) f(H.aluMach, bolt([x + a, -8, z + b], [0, 1, 0], 7));
-    f(H.etiket, G.yasla(G.sar(54, 27, ETIKET.barkod, ETIKET.W, ETIKET.H, 36.8), [x + 36.8 * .5, -82, z - 36.8 * .866], [.5, 0, -.866]));
-    part(f, root, { id: 'yag_filtresi', ad: 'Yağ filtresi', layer: 'yag', bilgi: 'Basınç hattındaki yağı yataklara ve eksantriklere gitmeden önce süzer.', guven: 'tahmin', patla: [200, -40, -40] });
-    const e = bag();
-    for (let i = 0; i < 12; i++) e(H.aluMach, slab(rrect(130, -74, 184, 56, 12), -90 + i * 6, -87 + i * 6));
-    e(H.aluDark, slab(rrect(133, -70, 181, 52, 10), -90, -22, { bevel: 0 }));
-    e(H.alu, slab(rrect(128, -78, 187, 60, 14), -23, -13, { bevel: 3 }), slab(rrect(128, -78, 187, 60, 14), -100, -90, { bevel: 3 }), G.at(G.rbox(24, 40, 100, 5), 122, -54, -9));
-    for (const zz of [-62, 44]) for (const xx of [138, 176]) e(H.aluMach, bolt([xx, -13, zz], [0, 1, 0], 6));
-    for (const zz of [-48, 30]) e(H.alu, G.ring([160, -13, zz], [160, 6, zz], 14, 9, 24));
-    hose(e, [[158, -52, -74], [158, -51, -94], [158, -30, -108], [158, -21, -130]], 11); e(H.aluMach, bolt([160, 5, -48], [0, 1, 0], 13));
-    hose(e, [[160, 4, 30], [164, 18, 48], [166, -8, 78], [158, -54, 112], [154, -60, 170], [168, -34, 250], [180, -6, 300], [176, 45, 338], [140, 140, 385], [70, 195, 420]], 12);
-    part(e, root, { id: 'esanjor', ad: 'Yağ-su eşanjörü', layer: 'yag', bilgi: 'Plakalı ısı değiştirici: yağın ısısını soğutma suyuna aktarır.', guven: 'tahmin', patla: [240, 0, 0] });
-  }
-
-  // ================= YAĞ TANKI =================
-  {
-    const t = bag();
-    const sec = [[336, 0, 214, 56, 40, 3], [348, 0, 214, 68, 48, 3.4], [380, 0, 214, 73, 49, 3.6], [430, 0, 213, 73, 48, 3.6], [490, 0, 214, 78, 49, 3.6], [538, 0, 216, 77, 47, 3.4], [555, 0, 220, 64, 38, 3]];
-    t(H.blackCrackle, loft(sec, 4));
-    for (const i of [0, sec.length - 1]) { const [z, cx, cy, rx, ry] = sec[i]; t(H.blackCrackle, loft([[z - 2, cx, cy, rx - 2, ry - 2, sec[i][5]], [z + 2, cx, cy, rx - 2, ry - 2, sec[i][5]]], Math.min(rx, ry) - 3)); }
-    for (const z of [372, 500]) t(H.black, loft([[z - 5, 0, 214, z > 450 ? 81 : 75.5, z > 450 ? 52 : 52, 3.6], [z + 5, 0, 214, z > 450 ? 81 : 75.5, 52, 3.6]], 5));
-    for (const k of [1, -1]) { t(H.black, G.at(G.rbox(30, 14, 34, 6), k * 80, 182, 500)); t(H.aluMach, bolt([k * 86, 189, 500], [0, 1, 0], 9)); t(H.black, tube([[k * 74, 176, 500], [k * 56, 120, 480]], 8, 0, { seg: 3 })); }
-    // soldaki siyah hortum ve dirsekler (foto)
-    t(H.alu, G.ring([-86, 236, 390], [-68, 232, 390], 19, 11, 24));
-    hose(t, [[-82, 235, 390], [-112, 238, 386], [-140, 222, 372], [-164, 178, 362], [-174, 125, 354], [-172, 85, 345]], 11);
-    t(H.aluMach, G.ring([-172, 97, 347], [-172, 73, 343], 19, 12, 20));
-    t(H.alu, G.ring([72, 244, 520], [92, 246, 520], 14, 9, 20));
-    hose(t, [[88, 246, 520], [112, 248, 512], [118, 240, 470], [112, 232, 405], [92, 232, 366], [58, 224, 354]], 10);
-    t(H.aluMach, G.ring([66, 226, 355], [52, 222, 352], 15, 8, 20));
-    part(t, root, { id: 'yag_tanki', ad: 'Kuru karter yağ tankı', layer: 'yag', bilgi: 'Motordan çekilen yağ burada havasından ayrılıp depolanır; V’nin arkasında, ortada durur.', guven: 'foto', patla: [0, 190, 170] });
-
-    // ---- karbon kapak: kendi kesitlerimizden kapalı loft ----
-    const NA = 64, NZ = 92, TH = 4.5, CZ = 440, CR = 50;
-    const W = [[250, 21], [285, 28], [330, 46], [390, 66], [440, 75], [480, 79], [535, 83], [572, 79]];
-    const T = [[250, 383], [300, 352], [345, 327], [390, 324], [500, 327], [540, 320], [572, 298]];
-    const Bt = [[250, 360], [300, 312], [345, 250], [420, 236], [540, 232], [572, 244]];
-    const zEnd = x => 572 - 24 * smooth((34 - Math.abs(x)) / 14);
-    const surf = (i, j, inner) => {
-      let a = j / NA * 2 - 1; a = Math.sign(a) * (1 - (1 - Math.abs(a)) ** 1.8);
-      const z1 = zEnd(a * 80), z = 250 + (z1 - 250) * i / NZ, w = lerp(W, z) - (inner ? TH : 0), top = lerp(T, z) - (inner ? TH : 0), bot = lerp(Bt, z), x = a * w;
-      const q = Math.abs(a), prof = Math.max(0, 1 - q ** 5) ** .34;
-      let y = bot + (top - bot) * prof;
-      // omuz olukları ve orta sırt (ön boyun)
-      y -= 3.5 * Math.exp(-(((q - .62) / .1) ** 2)) * smooth((z - 300) / 60) * smooth((560 - z) / 30);
-      y += 4 * Math.exp(-((a / .34) ** 2)) * smooth((372 - z) / 40);
-      // dolum kapağı çukuru ve çevresindeki dudak
-      const r = Math.hypot(x, z - CZ), floor = 300 - (inner ? TH : 0);
-      y += 3.5 * Math.exp(-(((r - CR - 3) / 6) ** 2));
-      const k = smooth((r - CR + 10) / 11); y = Math.min(y, floor + (y - floor) * k);
-      return [x, Math.max(y, bot + (inner ? 0 : 0)), z];
-    };
-    const P = [], I = [], id = (s, i, j) => (s * (NZ + 1) + i) * (NA + 1) + j;
-    for (const s of [0, 1]) for (let i = 0; i <= NZ; i++) for (let j = 0; j <= NA; j++) P.push(...surf(i, j, s));
-    const quad = (a, b, c, d, f) => f ? I.push(a, c, b, a, d, c) : I.push(a, b, c, a, c, d);
-    for (let i = 0; i < NZ; i++) for (let j = 0; j < NA; j++) for (const s of [0, 1]) quad(id(s, i, j), id(s, i, j + 1), id(s, i + 1, j + 1), id(s, i + 1, j), s);
-    for (let i = 0; i < NZ; i++) for (const [j, f] of [[0, 0], [NA, 1]]) quad(id(0, i, j), id(0, i + 1, j), id(1, i + 1, j), id(1, i, j), f);
-    for (let j = 0; j < NA; j++) for (const [i, f] of [[0, 1], [NZ, 0]]) quad(id(0, i, j), id(0, i, j + 1), id(1, i, j + 1), id(1, i, j), f);
-    const c = bag(); c(H.carbon, solid(P, I, .9));
-    // kenar fitili
-    for (const j of [0, NA]) c(H.black, tube(Array.from({ length: 16 }, (_, i) => { const q = surf(Math.round(i / 15 * NZ), j, 0); return [q[0] * 1.005, q[1], q[2]]; }), 3.2, 0, { seg: 60, rad: 8 }));
-    // çukur bileziği: yüzeyi izleyen işlenmiş çerçeve ve dik iç duvar
-    { const yuz = (x, z) => { const w = lerp(W, z), q = Math.abs(x / w), bot = lerp(Bt, z); let y = bot + (lerp(T, z) - bot) * Math.max(0, 1 - q ** 5) ** .34; y -= 3.5 * Math.exp(-(((q - .62) / .1) ** 2)) * smooth((z - 300) / 60) * smooth((560 - z) / 30); return y + 3.5; };
-      const hp = Array.from({ length: 40 }, (_, i) => { const a = i / 40 * PI * 2, r = 50.5; return [r * Math.cos(a), yuz(r * Math.cos(a), CZ + r * Math.sin(a)) - 1.2, CZ + r * Math.sin(a)]; });
-      const cv = new THREE.CatmullRomCurve3(hp.map(q => V3(...q)), true); c(H.aluMach, G.pipe(cv, 3.1, 0, { seg: 72, rad: 8, closed: true }));
-      const P = [], I = [], n = 72; for (let i = 0; i <= n; i++) { const t = (i % n) / n, q = cv.getPointAt(t), k = 47.6 / 50.5; P.push(q.x * k, q.y, CZ + (q.z - CZ) * k, q.x * k, 299, CZ + (q.z - CZ) * k); if (i) { const b = (i - 1) * 2; I.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); } }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); const N = g.attributes.normal; if (N.getX(0) * P[0] > 0) { for (let i = 0; i < I.length; i += 3) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; } g.setIndex(I); g.computeVertexNormals(); } c(H.black, g); }
-    // çukur iç halkası, boyun ve tırtıklı dolum kapağı
-    c(H.black, G.at(G.lathe([[27, 295], [45, 297], [46, 303], [40, 304], [34, 312], [29, 323], [24, 323], [24, 300]], 56, true), 0, 0, CZ));
-    const lobed = (R, amp) => Array.from({ length: 144 }, (_, i) => { const a = i / 144 * PI * 2, r = R - amp * Math.max(0, Math.cos(a * 12)) ** 3; return [r * Math.cos(a), r * Math.sin(a)]; });
-    c(H.aluMach, slab(lobed(38, 4).map(([x, z]) => [x, z + CZ]), 322, 341, { bevel: 2.5 }));
-    c(H.aluMach, G.at(G.lathe([[0, 340], [33, 340], [33, 341.5], [30, 344], [0, 344]], 64, true), 0, 0, CZ));
-    c(H.black, G.at(G.text('FERRARI', 7, .9), 0, 344, CZ, -PI / 2));
-    // ön plaka (logosuz)
-    const slope = Math.atan2(lerp(T, 333) - lerp(T, 367), 34), py = (lerp(T, 333) + lerp(T, 367)) / 2 + 4;
-    c(H.aluDark, G.at(G.rbox(40, 5, 50, 2), 0, py, 350, slope)); c(H.black, G.at(G.rbox(34, 3, 43, 1), 0, py + 2.2, 350, slope));
-    c(H.aluMach, G.at(G.text('SF90', 7.5, .8), 0, py + 4.3 - 0, 346, -PI / 2 + slope), G.at(new THREE.BoxGeometry(26, .8, 1.6), 0, py + 1.9, 361, slope));
-    for (const [x, z] of [[-58, 535], [58, 535]]) { const y = 232; c(H.aluMach, bolt([x * 1.45, y + 14, z], [Math.sign(x), 0, 0], 7)); }
-    part(c, root, { id: 'tank_kapagi', ad: 'Karbon tank kapağı ve dolum kapağı', layer: 'yag', bilgi: 'Parlak karbon fiber kapak yağ tankını örter; ortasındaki çukurda tırtıklı alüminyum yağ dolum kapağı vardır.', guven: 'foto', patla: [0, 330, 230] });
   }
 
   // ================= ŞANZIMAN =================
