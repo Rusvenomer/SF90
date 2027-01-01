@@ -59,7 +59,7 @@ export function build({ THREE, S, K, G, M, CYL, app, reg, mesh }) {
   const kose4 = (x0, z0, x1, z1, r, n = 6) => { const p = []; [[x1 - r, z1 - r, 0], [x0 + r, z1 - r, 1], [x0 + r, z0 + r, 2], [x1 - r, z0 + r, 3]].forEach(([cx, cz, q]) => { for (let i = 0; i <= n; i++) { const a = (q + i / n) * Math.PI / 2; p.push([cx + r * Math.cos(a), cz + r * Math.sin(a)]); } }); return p; };
   const kalip = (p, a, b, o = {}) => G.extrude(p, a, b, { bs: 1, seg: 12, ...o });
   // (x,z) konturunu y0..y1 arasında yükselt
-  const levha = (pts, y0, y1, o = {}) => { const g = kalip(pts.map(([x, z]) => [x, -z]), y0, y1, { ...o, holes: (o.holes || []).map(h => ({ x: h.x, y: -h.z, r: h.r })) }); g.rotateX(-Math.PI / 2); return g; };
+  const levha = (pts, y0, y1, o = {}) => { const g = kalip(pts.map(([x, z]) => [x, -z]), y0, y1, { ...o, holes: (o.holes || []).map(h => Array.isArray(h) ? h.map(([x, z]) => [x, -z]) : ({ x: h.x, y: -h.z, r: h.r })) }); g.rotateX(-Math.PI / 2); return g; };
   // ince hortum kelepçesi: bant, kilit ve vida (G.kelepce'nin hafifi)
   const kelepce = (p, d, r, w, don) => { const R = r + 1.6, g = G.merge([G.lathe([[r - .3, -w / 2], [R, -w / 2], [R, w / 2], [r - .3, w / 2]], 18, true), G.at(new THREE.BoxGeometry(6.6, w * .8, 6.6), -5, 0, R + 2), G.at(new THREE.BoxGeometry(6.6, w * .8, 6.6), 6, 0, R + 2), G.cyl([-15, 0, R + 3], [12, 0, R + 3], 1.9, 1.9, 6), G.cyl([10, 0, R + 3], [15, 0, R + 3], 3.9, 3.9, 6)]); g.rotateY(don); return G.yon(g, p, d); };
   // hızlı bağlantı dirseği: hortum ucundaki siyah plastik gövde ve iki halka (0026)
@@ -70,11 +70,11 @@ export function build({ THREE, S, K, G, M, CYL, app, reg, mesh }) {
   {
     const al = [], cv = [], dol = [], et = [], N = 9;
     const kont = d => kose4(-EW + d, EZ[0] + d, EW - d, EZ[1] - d, 22 - d, N), hal = (y, d) => kont(d).map(([x, z]) => V(x, y, z));
-    al.push(kati([hal(EY, -2), hal(EY + 3, -2), hal(EY + 4.5, -.4), hal(EY + 7, -.4), hal(EY + 8, 0), hal(EY + EH - 3.5, 0), hal(EY + EH - 1, 1), hal(EY + EH, 3.5)], { crease: .5 }));
+    al.push(kati([hal(EY - 9, -2), hal(EY + 3, -2), hal(EY + 4.5, -.4), hal(EY + 7, -.4), hal(EY + 8, 0), hal(EY + EH - 3.5, 0), hal(EY + EH - 1, 1), hal(EY + EH, 3.5)], { crease: .5 }));
     // taban flanşı: 7 kulak (önde 3, yanlarda birer, arkada 2)
     const kul = [[56, -64], [0, -73], [-58, -67], [-66, 16], [66, 60], [-56, 184], [50, 190]];
     const fl = []; for (let i = 0; i < 150; i++) { const a = i / 150 * TAU, cx = 0, cz = (EZ[0] + EZ[1]) / 2, c = Math.cos(a), s = Math.sin(a), h = 125.5, k = 1 / ((Math.abs(c) / 62.5) ** 6 + (Math.abs(s) / h) ** 6) ** (1 / 6); let x = cx + c * k, z = cz + s * k; for (const [ex, ez] of kul) { const q = Math.exp(-(((x - ex) ** 2 + (z - ez) ** 2) / 190)); x += (ex - x) * q * .15 + Math.sign(ex - x) * 0; x += (ex + Math.sign(ex || 0) * 7 - x) * q * .55 * (Math.abs(ex) > 30 ? 1 : 0); z += (ez + Math.sign(ez - cz) * 9 - z) * q * .6 * (Math.abs(ez - cz) > 90 ? 1 : 0); } fl.push([x, z]); }
-    al.push(levha(sade(fl, .3), EY - 9, EY + .5, { bevel: 1 })); for (const [x, z] of kul) cv.push(inbus([x, EY + .5, z], [0, 1, 0], 6));
+    al.push(levha(sade(fl, .3), EY - 9, EY + .5, { bevel: 1, holes: [kont(-1.2)] })); for (const [x, z] of kul) cv.push(inbus([x, EY + .5, z], [0, 1, 0], 6));
     et.push(levha(kose4(-27, 20, 27, 76, 4, 3), EY + EH - .4, EY + EH + .35)); // üstteki etiketin yeri; yazısı çizimde okunmuyor, boş bırakıldı
     // altındaki iki dolgu: üstü geniş, alta doğru daralan, ortası köprü gibi oyuk (yüksekliği bizim vadi tabanına göre: tahmin)
     for (const [z0, z1] of [[-58, 50], [66, 176]]) { const p = [[-60, EY - 9.5], [60, EY - 9.5], [60, EY - 14], [35, 131], [22, 130], [18, 142], [12, 147], [-12, 147], [-18, 142], [-22, 130], [-35, 131], [-60, EY - 14]]; dol.push(kalip(p, z0, z1, { bevel: 2 })); }
@@ -86,11 +86,10 @@ export function build({ THREE, S, K, G, M, CYL, app, reg, mesh }) {
   {
     const al = [], mk = [], sy = [], cv = [], ped = [], a = 30 * D, ek = V(0, Math.cos(a), Math.sin(a)), yan = V(1, 0, 0), dik = yan.clone().cross(ek).negate(), T0 = V(-3, 252, 212), e = k => T0.clone().addScaledVector(ek, k);
     // blok dökümünün arka yükseltisi: filtre bunun üstüne oturur
-    ped.push(kalip([[-64, 240], [64, 240], [66, 226], [66, 176], [30, 118], [-30, 118], [-66, 176], [-66, 226]], 186, 252, { bevel: 2.5 }));
-    for (const x of [-44, -15, 15, 44]) ped.push(G.kab([[x * .55, 128, 252], [x, 234, 252]], 3.2, 4, [0, 0, 1]));
+    ped.push(kalip([[-64, 240], [64, 240], [66, 226], [66, 176], [30, 118], [-30, 118], [-66, 176], [-66, 226]], 186, 249.8, { bevel: 2.5 }));
     root.add(reg((() => { const g = new THREE.Group(); g.add(mesh(G.boxUV(G.merge(ped)), H.alu)); return g; })(), { id: 'blok', ad: 'Motor bloğu', layer: 'govde', bilgi: 'V’nin arkasındaki yükseltiye yağ filtresi oturur.', guven: 'tahmin', patla: [0, 0, 0] }));
     // dört kulaklı taban, eğik gövde ve payandalar
-    const tb = [[-58, 252], [-58, 238], [-50, 232], [-50, 200], [-56, 192], [-48, 183], [-36, 188], [34, 188], [44, 180], [56, 184], [56, 196], [48, 204], [44, 240], [36, 250], [22, 254], [-46, 254]]; al.push(levha(tb, 240, 249, { bevel: 1.2 }));
+    const tb = [[-58, 252], [-58, 238], [-50, 232], [-50, 200], [-56, 192], [-48, 183], [-36, 188], [34, 188], [44, 180], [56, 184], [56, 196], [48, 204], [44, 240], [36, 250], [22, 254], [-46, 254]]; al.push(levha(tb, 240, 249, { bevel: 1.2, holes: [{ x: -3, z: 208, r: 26 }] }));
     for (const [x, z] of [[-51, 245], [-49, 191], [49, 189], [34, 246]]) { al.push(G.bos([x, 248.5, z], [x, 253, z], 8, 7.4, 2, 10)); cv.push(inbus([x, 253, z], [0, 1, 0], 6)); }
     al.push(G.yon(G.lathe([[0, -14], [30, -14], [35, 4], [38.5, 18], [40, 34], [40, 52], [43.5, 56], [43.5, 74], [38, 74], [38, 58], [0, 56]], 24), T0, ek));
     for (const [x, z] of [[-44, 240], [-42, 192], [42, 192], [32, 242]]) { const p = V(x, 249, z), q = e(40).addScaledVector(yan, Math.sign(x) * 32).addScaledVector(dik, z < 215 ? 20 : -20), n = V(0, 0, 1).cross(q.clone().sub(p)).normalize(); al.push(kati([[-2.6, 0], [2.6, 0]].map(([w]) => [p.clone().addScaledVector(V(0, 0, 1), w), q.clone().addScaledVector(V(0, 0, 1), w), e(8).addScaledVector(yan, Math.sign(x) * 20).addScaledVector(V(0, 0, 1), w), V(x * .55, 249, z + w)]), { crease: .3 })); }
@@ -123,7 +122,7 @@ export function build({ THREE, S, K, G, M, CYL, app, reg, mesh }) {
     const N = V(-.62, .04, -.78).normalize(), F = V(-34, 238, -143), X = V(0, 1, 0).cross(N).normalize(), Y = N.clone().cross(X), f = (g, k) => yer(g, F.clone().addScaledVector(N, k), X, Y, N);
     al.push(G.cyl(F.clone().addScaledVector(N, -34), F, 30, 31, 22)); for (const [k, r] of [[0, 34], [10.5, 33.4]]) al.push(f(kalip(kose4(-r, -r, r, r, 9, 4), 0, 9, { bevel: 1.2, holes: [{ x: 0, y: 0, r: 21 }] }), k)); mk.push(f(kalip(kose4(-33.6, -33.6, 33.6, 33.6, 9, 4), 0, 1.6), 9));
     for (const x of [-25, 25]) for (const y of [-25, 25]) cv.push(inbus(F.clone().addScaledVector(X, x).addScaledVector(Y, y).addScaledVector(N, 19.5), N, 6));
-    const b2 = egri([F.clone().addScaledVector(N, 16), F.clone().addScaledVector(N, 34), V(-70, 232, -196), V(-86, 214, -228), V(-94, 190, -258), V(-99, 170, -284)]); al.push(G.boru(b2, t => t > .92 ? 26.4 - 1.6 * Math.abs(t - .96) / .04 : 24.8, 21, { seg: 15, rad: 20, icSeg: 3, icRad: 9 })); al.push(G.kaynak(b2.getPointAt(.66), b2.getTangentAt(.66), 24.8, 4, 20)); al.push(G.kab([b2.getPointAt(.12).add(V(-6, 24, -4)), b2.getPointAt(.3).add(V(-8, 23, -5)), b2.getPointAt(.5).add(V(-10, 21, -8))], 3, 5, [-.3, 1, -.3]));
+    const b2 = egri([F.clone().addScaledVector(N, 16), F.clone().addScaledVector(N, 34), V(-62, 234, -198), V(-63, 226, -232), V(-66, 212, -264), V(-74, 189, -291), V(-80, 168, -307)]); al.push(G.boru(b2, t => t > .92 ? 26.4 - 1.6 * Math.abs(t - .96) / .04 : 24.8, 21, { seg: 15, rad: 20, icSeg: 3, icRad: 9 })); al.push(G.kaynak(b2.getPointAt(.66), b2.getTangentAt(.66), 24.8, 4, 20)); al.push(G.kab([b2.getPointAt(.12).add(V(-6, 24, -4)), b2.getPointAt(.3).add(V(-8, 23, -5)), b2.getPointAt(.5).add(V(-10, 21, -8))], 3, 5, [-.3, 1, -.3]));
     ekle({ id: 'termostat', ad: 'Termostat gövdesi', layer: 'yag', guven: 'cizim', patla: [0, 210, -230], bilgi: 'Eşanjörün önünde durur. Motor soğukken suyu kısa devrede dolaştırır, ısınınca kare flanşlı ağızdan radyatörlere yollar. Biçimi çizim 0032’den, mm yeri tahmin.' }, [[H.alu, al], [H.celik, cv], [H.black, mk]]);
   }
 
@@ -199,21 +198,25 @@ export function build({ THREE, S, K, G, M, CYL, app, reg, mesh }) {
   const CZ = 440;
   {
     const tk = [], mk = [], al = [], cv = [], hr = [];
-    const kes = [[314, 0, CZ, 30, 30, 2], [310, 0, CZ, 40, 42, 2.1], [303, 0, CZ + 4, 58, 80, 2.6], [290, 0, CZ + 6, 72, 98, 2.9], [268, 0, CZ + 6, 79, 107, 3.1], [244, 0, CZ + 5, 81, 110, 3.3], [220, 2, CZ + 3, 83, 111, 3.6], [200, 12, 436, 83, 107, 3.8], [184, 40, 426, 74, 97, 3.4], [166, 88, 411, 61, 82, 3.2], [143, 136, 399, 51, 69, 3], [108, 178, 391, 43, 64, 3], [60, 204, 388, 38, 62, 3], [0, 213, 388, 36.5, 62, 3], [-60, 209, 390, 37, 62, 3], [-110, 201, 390, 41, 62, 3.2], [-150, 196, 390, 45, 60, 3.4], [-170, 195, 390, 43, 57, 3.2], [-177, 195, 390, 35, 48, 3]];
+    // alt yarı elektrik motorunu (yarıçap 181, üstte 188) ve gövdesini dışarıdan dolanır: her kesitin iç kenarı eksenden en az 192 mm
+    const kes = [[314, 0, CZ, 30, 30, 2], [310, 0, CZ, 40, 42, 2.1], [303, 0, CZ + 4, 58, 80, 2.6], [290, 0, CZ + 6, 72, 98, 2.9], [268, 0, CZ + 6, 79, 107, 3.1], [244, 0, CZ + 5, 81, 110, 3.3], [220, 2, CZ + 3, 83, 111, 3.6], [201, 14, 438, 84, 106, 3.8], [194, 62, 444, 58, 86, 3.4], [184, 105, 442, 48, 76, 3.2], [166, 147, 434, 43, 70, 3], [143, 177, 424, 39, 66, 3], [108, 204, 413, 37, 64, 3], [60, 225, 407, 36, 63, 3], [0, 229, 405, 35, 62, 3], [-60, 223, 404, 36, 62, 3], [-110, 207, 404, 41, 62, 3.2], [-150, 198, 404, 45, 60, 3.4], [-170, 197, 404, 43, 57, 3.2], [-177, 197, 404, 35, 48, 3]];
     tk.push(kati(sik(kes, 40).map(k => superH(k, 0, 36)), { tol: .6 }), kati(sik(kes.slice(1, -1), 22).map(k => superH(k, 4.5, 16)), { ters: true, tol: 2.5 }));
     // iki yarıyı birleştiren çevresel kaynak dudağı
     for (const [y, d] of [[241, 4], [234, 3]]) tk.push(kati([-1, 1].map(q => superH([y + q * 2.2, 1, CZ + 4.6, 81.6 + d, 110.4 + d, 3.36], 0, 56)), { crease: .5 }));
     // yan yüzde boyuna kalıp kaburgaları
-    for (const z of [352, 392, 430]) tk.push(G.kab([[238, 70, z], [247, 20, z], [247, -40, z], [241, -100, z]], 3, 4, [1, .05, 0], 5));
+    for (const z of [366, 405, 443]) tk.push(G.kab([[256, 70, z], [262, 20, z], [260, -40, z], [248, -100, z]], 3, 4, [1, .05, 0], 5));
     // boğaz, yayvan lastik huni (kapağın deliğini doldurur) ve tırtıklı kapak
     tk.push(G.at(G.cyl([0, 306, 0], [0, 334, 0], 25, 24, 28), 0, 0, CZ)); hr.push(G.at(G.lathe([[24, 311], [31, 312], [48, 317], [57.5, 325], [58.6, 330], [57, 331], [54, 327], [45, 321], [33, 319], [32, 333], [24.5, 334]], 32, true), 0, 0, CZ));
     const lob = (R, a) => sade(Array.from({ length: 168 }, (_, i) => { const f = i / 168 * TAU, r = R - a * Math.max(0, Math.cos(f * 14)) ** 2; return [r * Math.cos(f), CZ + r * Math.sin(f)]; }), .22);
     al.push(levha(lob(40, 3), 334, 351, { bevel: 2.8 }), G.at(G.lathe([[0, 350], [35, 350], [35, 351.6], [32.5, 353.6], [0, 354.2]], 32), 0, 0, CZ)); mk.push(G.at(G.text('FERRARI', 5.4, .5), 0, 354, CZ, -Math.PI / 2));
     // öne bakan üç ağız, soldaki dördüncü (0026)
     for (const [x, r] of [[42, 13], [0, 8.5], [-42, 13]]) tk.push(G.ring([x, 264, 352], [x, 264, 312], r, r * .7, 16), G.ring([x, 264, 316], [x, 264, 313], r + 2, r * .7, 16)); tk.push(G.ring([-76, 270, 448], [-104, 272, 448], 13, 9, 16));
-    // alt uç: süzgeçli döküm ağız ve motora dönen boru
-    { const x = 195, z = 390; al.push(G.at(G.lathe([[0, -222], [22, -220], [37, -206], [43, -190], [50, -188], [50, -178], [0, -178]], 28), x, 0, z)); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + .3; cv.push(G.bolt([x + 46 * Math.cos(a), -188, z + 46 * Math.sin(a)], [0, -1, 0], 6)); }
-      cv.push(G.bolt([x, -222, z], [0, -1, 0], 14)); al.push(G.boru([[x, -200, z - 30], [x, -200, z - 62], [x - 3, -196, z - 96], [x - 8, -182, z - 128]], 17, 14, { seg: 10, rad: 14, icSeg: 3, icRad: 8 }), G.at(G.lathe([[17, -3], [27, -3], [27, 3], [17, 3]], 18, true), x, -200, z - 46, Math.PI / 2)); }
+    // alt uç: süzgeçli döküm ağız ve karterin yanına dönen boru (ucu tahmin)
+    { const x = 197, z = 404; al.push(G.at(G.lathe([[0, -222], [22, -220], [37, -206], [43, -190], [50, -188], [50, -178], [0, -178]], 28), x, 0, z)); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + .3; cv.push(G.bolt([x + 46 * Math.cos(a), -188, z + 46 * Math.sin(a)], [0, -1, 0], 6)); }
+      cv.push(G.bolt([x, -222, z], [0, -1, 0], 14)); const yl = egri([[x, -200, z - 30], [x, -196, z - 52], [x - 1, -181, z - 80], [x - 8, -166, z - 122], [x - 24, -146, z - 166], [x - 46, -130, z - 196], [x - 74, -126, z - 206]]), L = yl.getLength(), ara = (a, b) => egri(Array.from({ length: 9 }, (_, i) => yl.getPointAt((a + (b - a) * i / 8) / L)));
+      al.push(G.boru(ara(0, 84), 16, 13, { seg: 10, rad: 14, icSeg: 3, icRad: 8 }), G.boru(ara(L - 46, L), 16, 13, { seg: 6, rad: 14, icSeg: 2, icRad: 8 }), G.cyl([121, -126, z - 206], [130, -126, z - 206], 25, 25, 24)); hr.push(G.boru(ara(62, L - 26), 19, 15.8, { seg: 18, rad: 14, icSeg: 3, icRad: 8 }));
+      for (const k of [70, L - 34]) cv.push(kelepce(yl.getPointAt(k / L), yl.getTangentAt(k / L), 19.3, 9, .8)); for (const [y, q] of [[-108, 0], [-144, 0]]) cv.push(inbus([130, y, z - 206], [1, 0, 0], 6));
+      al.push( G.at(G.lathe([[17, -3], [27, -3], [27, 3], [17, 3]], 18, true), x, -200, z - 46, Math.PI / 2)); }
     ekle({ id: 'yag_tanki', ad: 'Kuru karter yağ tankı', layer: 'yag', guven: 'cizim', patla: [60, 150, 260], bilgi: 'Motorun arkasındaki uzun siyah plastik tank: üstü geniş, sağ yandan volan yuvasının yanından alta iner. Biçimi çizim 0058 ve 0026’dan; alt yarının motora göre yeri tahmin.' }, [[H.blackCrackle, tk], [H.black, mk], [H.rubber, hr], [H.saten, al], [H.celik, cv]]);
   }
 
@@ -257,10 +260,10 @@ export function build({ THREE, S, K, G, M, CYL, app, reg, mesh }) {
   // ================= HAVALANDIRMA HORTUMLARI (0026; sol arka hortum fotoğraftan) =================
   {
     const hr = [], bg = [], cl = [];
-    const hat = (pts, r, r2 = r, u = .5) => { const c = egri(pts); hr.push(G.boru(c, t => t < u - .015 ? r : t > u + .015 ? r2 : r + (r2 - r) * (t - u + .015) / .03, 0, { seg: 34, rad: 10 })); if (r2 !== r) bg.push(G.cyl(c.getPointAt(u - .015), c.getPointAt(u + .015), r + 1.8, r + 1.8, 12)); bg.push(...baglanti(c.getPointAt(0), c.getTangentAt(0), r), ...baglanti(c.getPointAt(1), c.getTangentAt(1).negate(), r2)); return c; };
-    for (const s of [1, -1]) { const c = hat([[s * 42, 264, 312], [s * 46, 265, 296], [s * 78, 276, 286], [s * 150, 322, 262], [s * 214, 352, 214], [s * 300, 330, 120], [s * 372, 254, 46], [s * 404, 176, 10]], 10, 7); for (const t of [.42, .62]) cl.push(kelepce(c.getPointAt(t), c.getTangentAt(t), (t < .5 ? 10 : 7) + .2, 7, t * 9)); }
-    hat([[0, 264, 312], [0, 262, 300], [-24, 252, 280], [-64, 262, 262], [-74, 292, 228], [-72, 300, 190]], 6.5);
-    { const c = hat([[-104, 272, 448], [-124, 273, 446], [-134, 274, 428], [-137, 278, 376], [-146, 286, 330], [-176, 294, 322], [-198, 304, 318]], 11); cl.push(kelepce(c.getPointAt(.09), c.getTangentAt(.09), 11.4, 10, 1)); }
+    const hat = (pts, r, r2 = r, u = .5) => { const c = egri(pts); hr.push(G.boru(c, t => t < u - .015 ? r : t > u + .015 ? r2 : r + (r2 - r) * (t - u + .015) / .03, 0, { seg: pts.length > 9 ? 52 : 34, rad: 10 })); if (r2 !== r) bg.push(G.cyl(c.getPointAt(u - .015), c.getPointAt(u + .015), r + 1.8, r + 1.8, 12)); bg.push(...baglanti(c.getPointAt(0), c.getTangentAt(0), r), ...baglanti(c.getPointAt(1), c.getTangentAt(1).negate(), r2)); return c; };
+    for (const s of [1, -1]) { const c = hat([[s * 42, 264, 312], [s * 46, 265, 296], [s * 61, 284, 272], [s * 78, 306, 240], [s * 108, 338, 233], [s * 150, 370, 233], [s * 203, 387, 236], [s * 246, 364, 236], [s * 274, 327, 219], [s * 299, 297, 198], [s * 326, 285, 177], [s * 356, 268, 140], [s * 392, 256, 95], [s * 430, 260, 45], [s * 460, 264, -3]], 10, 7); for (const t of [.42, .62]) cl.push(kelepce(c.getPointAt(t), c.getTangentAt(t), (t < .5 ? 10 : 7) + .2, 7, t * 9)); }
+    hat([[0, 264, 312], [0, 262, 300], [-26, 258, 282], [-61, 277, 264], [-74, 296, 230], [-72, 300, 190]], 6.5);
+    { const c = hat([[-104, 272, 448], [-124, 273, 446], [-134, 274, 428], [-137, 278, 384], [-150, 287, 358], [-178, 298, 350], [-196, 304, 339], [-199, 305, 320]], 11); cl.push(kelepce(c.getPointAt(.09), c.getTangentAt(.09), 11.4, 10, 1)); }
     ekle({ id: 'havalandirma', ad: 'Karter havalandırma hortumları', layer: 'yag', guven: 'cizim', patla: [0, 300, 200], bilgi: 'Tanktaki yağ buharını iki yandan emişe geri taşır. Tanka bağlandıkları yerler çizim 0026’dan; motorun üstünden geçtikleri yol tahmin.' }, [[H.rubber, hr], [H.black, bg], [H.celik, cl]]);
   }
 

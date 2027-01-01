@@ -211,8 +211,8 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
         // dördü de içe ve arkaya, motorun arka yanına iner (0028'de sağa-aşağı uzanan borular; 0052'de kabukla turbo arasındaki kılıflılar)
         hat([W(0, 45, 173), W(0, 70, 173), ...(sol ? [W(4, 96, 172), [470, 236, 150], [410, 232, 194], [378, 184, 226], [328, 114, 249], [274, 88, 260]] : [W(-14, 90, 172), [440, 200, 166], [394, 190, 196], [362, 150, 226], [308, 106, 246], [262, 86, 258]])], 4.5, [[.3, .8]]);
         hat([W(-42, 12, 173), W(-58, 14, 175), ...(sol ? [[402, 98, 156], [372, 90, 200], [318, 70, 238], [264, 58, 252]] : [[422, 158, 172], [376, 142, 206], [322, 92, 238], [268, 60, 252]])], 5.5, [[.3, .8]]);
-        hat([W(-42, -10, 173), W(-58, -12, 176), [412, 34, 126], [370, 8, 152], [308, -8, 206], [240, -12, 240], [196, -14, 250]], 5.5, [[.34, .82]]);
-        hat([W(0, -42, 173), W(0, -66, 173), W(-10, -90, 171), [440, -8, 166], [380, -40, 202], [290, -58, 234], [200, -62, 248]], 9, [[.3, .8]]);
+        hat([W(-42, -10, 173), W(-58, -12, 176), [412, 34, 126], [370, 8, 152], [308, -8, 200], [240, -12, 222], [184, -14, 229], [138, -14, 229]], 5.5, [[.34, .82]]);
+        hat([W(0, -42, 173), W(0, -66, 173), W(-10, -90, 171), [440, -8, 166], [380, -40, 198], [290, -58, 222], [205, -62, 230], [125, -62, 231]], 9, [[.3, .8]]);
         { const g = box(G.rbox(46, 8, 26, 4)); g.applyMatrix4(new THREE.Matrix4().makeTranslation(0, -44, -173)).applyMatrix4(MT); cel.push(g); for (const x of [-16, 16]) br.push(G.bolt(W(x, -48, 173), WY(0, -1, 0), 6)); }
         grup({ id: 'turbo-borulari', ad: 'Turbo yağ ve su boruları', layer: 'turbo', guven: 'cizim', patla: [250, -150, 20], bilgi: 'Her turboda dört metal boru: yağ geliş üstten, yağ dönüş alttan, su geliş ve dönüş iç yandan; orta bölümleri ısı kılıflı (çizim 0028). Bloktaki uçlarının tam yeri tahmin.' }, [[H.boru, cel], [H.shield, kil], [H.aluMach, pir], [M.bolt, br]]); }
 

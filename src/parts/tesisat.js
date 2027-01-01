@@ -94,9 +94,9 @@ export function tesisat({ THREE, S, K, G, M, mesh, UC, Y: { kati, icer, daire, k
     ka.push(kablo(yol, 9.6, 8, 6));
     const e = yol[yol.length - 1], g = yol[yol.length - 2], n = e.map((q, i) => q - g[i]), d = eks(e, n), q = kutu(0, 0, 25, 14);   // uçtaki büyük soket (0039, iki kolun ucunda)
     fi.push(tor([[12.4, -22], [13.4, 4]], d, 7, { alt: false, ust: false }), kati([[2, icer(q, 3)], [6, q], [44, icer(q, -1.6)], [44, icer(q, 2)], [37, icer(q, 2)]], { d }), kati([[8, kutu(0, 15.5, 16, 2.4)], [40, kutu(0, 17, 16, 2.4)]], { d }));
-    // V'yi arkadan geçen bağ kolu: iki kanalı birleştirir; ortada yağ filtresinin altından geçer (çizimde 60 mm daha yukarıda)
-    if (!b) ka.push(kablo([W(196, -10, 118), W(214, -34, 112), W(222, -72, 92), W(222, -108, 62), [150, 292, 214], [100, 246, 213], [45, 214, 213], [-45, 214, 213], [-100, 246, 213], [-150, 292, 214]], 6.2, 11, 4));
-    else ka.push(kablo([[-150, 292, 214], W(204, -108, 62), W(200, -72, 92), W(192, -34, 112), W(176, -4, 116)], 6.2, 6, 4));
+    // V'yi arkadan geçen bağ kolu: iki kanalı birleştirir; ortada eşanjörün üstünden, yağ filtresinin önünden geçer; plenumların arkasından dolanır (0039'daki yükseklik)
+    if (!b) ka.push(kablo([W(196, -10, 118), W(214, -34, 112), W(222, -72, 92), W(222, -108, 62), [146, 294, 214], [112, 268, 212], [86, 256, 205], [72, 256, 184], [56, 265, 162], [34, 270, 153], [0, 271, 151], [-36, 269, 152], [-58, 265, 155], [-73, 254, 166], [-82, 245, 196], [-86, 246, 220], [-98, 256, 233], [-118, 276, 235], [-140, 300, 229]], 6.2, 30, 4));
+    else ka.push(kablo([[-140, 300, 229], W(206, -110, 62), W(200, -72, 92), W(192, -34, 112), W(176, -4, 116)], 6.2, 6, 4));
     const D2 = l => { const g = G.merge(l); g.applyMatrix4(D); return g; };
     return { ka: D2(ka), fi: D2(fi) };
   }

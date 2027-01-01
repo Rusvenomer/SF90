@@ -74,7 +74,8 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
     // ================= ŞARJ HAVASI: borular + intercooler + BOV =================
     // yandaki intercooler gerçek yerinde değil (0052 araç gövdesinde gösterir); turbonun gerçek yerine göre dışa alındı
     const [ex, ey, ez] = b ? S.TURBO.basmaSol : S.TURBO.basmaSag, cOut = curve([P(ex - 6, ey, ez + 3), P(ex + 18, ey - 1, ez - 10), P(ex + (b ? 27 : 33), ey - 4, ez - (b ? 27 : 34)), P(b ? 698 : 712, 44, b ? 0 : 8), P(690, 40, -16)]);
-    const cIn = curve([P(690, 62, -283), P(689, 84, -322), P(664, 150, -368), P(575, 245, -390), P(370, 318, -386), P(190, 328, -386), P(108, 326, -366), P(70, 325, -338), P(66, 325, -305)]);
+    // kelebeğin ağzına (vadi.js: flanş ortası 152, 420, -130; yönü .73, .62, .29) dışarıdan ve yukarıdan gelir; yolu tahmin
+    const zo = b ? S.BANK_OFFSET : -S.BANK_OFFSET, cIn = curve([P(690, 62, -283), P(689, 84, -322), P(676, 160, -356), P(632, 292, -345), P(560, 400, -280), P(470, 482, -195), P(385, 530, -120), P(308, 547, -72 + zo), P(266, 517, -85 + zo), P(226, 483, -101 + zo)]);
     {
       const alu = [], bor = [], dark = [], rub = [], clamp = [];
       const L1 = cOut.getLength(), L2 = cIn.getLength();
@@ -104,7 +105,7 @@ export function build({ THREE, S, K, G: G0, M, CYL, st, app, reg, mesh }) {
       { const g = G.lathe([[0, 44], [22, 44], [31, 47], [32.5, 49], [32.5, 52.5], [31.5, 53.4], [32.5, 54.4], [32.5, 57], [31, 58.5], [25, 59], [22, 62], [18, 71], [14, 73.5], [0, 74]], 30, false); G.yon(g, pB, up); alu.push(box(g)); }
       for (let a = 0; a < 6; a++) { const n = V(Math.cos(a * TAU / 6), 0, Math.sin(a * TAU / 6)); n.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), up)); clamp.push(G.bolt(e(58.6).addScaledVector(n, 28.2), up, 4.5)); }
       clamp.push(G.cyl(e(73), e(81), 5, 5, 12), G.cyl(e(81), e(83), 6.2, 5.4, 12));
-      rub.push(G.pipe([e(40), e(40).add(P(44, 8, 6)), P(392, 262, -330), P(425, 262, -270), P(440, 275, -235)], 11, 8, { seg: 28, rad: 10 }));
+      rub.push(G.pipe([e(40), e(40).add(P(42, 2, 0)), P(540, 488, -192), P(560, 412, -192), P(530, 342, -190)], 11, 8, { seg: 28, rad: 10 }));
       group({ id: 'sarj', ad: 'Şarj havası boruları ve intercooler', layer: 'emme', guven: 'tahmin', patla: [s * 260, 40, -130], bilgi: 'Kompresörden çıkan sıcak basınçlı hava yandaki hava-hava intercooler’da soğutulup kelebeğe gider; blow-off valfi gaz kesilince basıncı boşaltır.' },
         [[H.boru, bor], [H.alu, alu], [H.aluDark, dark], [H.rubber, rub], [H.aluMach, clamp], [H.petek, pet], [H.kaynakAlu, kay], [H.yazi, yz], [H.plastic, blk]]);
       fc(flow.sarj, [...cOut.getSpacedPoints(10), P(690, 45, -55), P(690, 58, -150), P(690, 62, -250), ...cIn.getSpacedPoints(16)], b);
