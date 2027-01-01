@@ -1,4 +1,5 @@
-import { kapakYap } from './kapak.js';
+import { kapakYap, KULE } from './kapak.js';
+import { kapakUstu, UC } from './kapak-ustu.js';
 // Silindir kafaları, supap mekanizması, eksantrikler, külbütör kapakları, yakıt ve ateşleme (F154 FA, DOHC 32 supap).
 // Banka-yerel eksenler: x = out*u, y = v (silindir ekseni), z = dünya z. Ölçüler mm.
 export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
@@ -97,7 +98,7 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
       }
       c3.push(G.cyl([X(-61), 262, z], [X(-83.3), 262.13, z], 19, S.PORT_I.r, 28), G.cyl([X(61), 255, z], [X(83.4), 255.17, z], 16.5, S.PORT_E.r, 28));
       c3.push(G.at(G.lathe([[0, 221], [4.1, 221], [4.1, 256], [8.6, 256], [8.6, 306], [15, 308], [15, 350], [0, 350]], 28), X(S.INJ.u), 0, z));
-      c5.push(along(G.lathe([[0, -6], [5.9, -6], [5.9, 20], [9.6, 20], [9.6, 122], [0, 122]], 20), plugBase(out), plugAxis(out), z));
+      c5.push(along(G.lathe([[0, -6], [5.9, -6], [5.9, 28], [9.6, 28], [9.6, 122], [0, 122]], 20), plugBase(out), plugAxis(out), z));
     }
     for (const c of [c1, c3, c5, c2, c4]) g = G.sub(g, G.merge(c));
     const boxed = G.boxUV(g);
@@ -173,7 +174,7 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
   // ---------- eksantrik mili ----------
   function camGeo(t) {
     const cyl = CYL.filter(c => c.bank === t.b), l = [], zr = yatakZ(t.b);
-    const kz = t.b ? -12 + S.BANK_OFFSET : -3 - S.BANK_OFFSET;
+    const kz = KULE.z(t.b);
     l.push(G.ring([0, 0, -238], [0, 0, 250], 11.5, 6.5, 20));
     if (t.kind === 'I') {                   // yüksek basınç pompasının üçlü kamı: kulenin altında, 2. ile 3. silindir arasında (yeri 0012)
       const tri = []; for (let i = 0; i < 90; i++) { const a = i / 90 * Math.PI * 2, r = 16 + 1.4 * Math.cos(3 * a); tri.push([Math.cos(a) * r, Math.sin(a) * r]); }
@@ -197,6 +198,7 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
 
   // ---------- montaj ----------
   const dyn = [], add = (bank, id, ad, layer, bilgi, guven, patla, ...items) => { const h = new THREE.Group(); h.add(...items); bank.add(reg(h, { id, ad, layer, bilgi, guven, patla })); return h; };
+  const ustu = kapakUstu({ THREE, S, K, G, M, CYL, mesh, plugBase, plugAxis, along });
   const inst = (g, m, n) => { const x = new THREE.InstancedMesh(g, m, n); x.frustumCulled = false; return x; };
   const gValve = { I: valveGeo('I'), E: valveGeo('E') }, gSpring = springGeo(), gRet = retainerGeo(), gRoller = rollerGeo();
 
@@ -232,58 +234,25 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
       bank.add(reg(g, { id: k === 'I' ? 'eksantrik-emme' : 'eksantrik-egzoz', ad: (k === 'I' ? 'Emme' : 'Egzoz') + ' eksantrik mili', layer: 'zamanlama', bilgi: 'İçi boş mil, krankın yarı hızında döner; fazlayıcı ile zamanlaması sürekli değiştirilir.', guven: 'tahmin', patla: [0, 230, 0] }));
     }
 
-    // ---------- enjektör, buji, bobin ----------
-    const inj = [], injBlk = [], seal = [], plug = [], cer = [], boot = [], coil = [], coilPin = [], coilPul = [];
-    for (const c of cyl) {
-      const x = X(S.INJ.u), z = c.z;
-      inj.push(G.at(G.lathe([[0, 227.5], [2.6, 227.5], [3.6, 229], [3.6, 250], [4.2, 251], [4.2, 256], [7.4, 258], [7.4, 296], [6, 298], [6, 312], [8.2, 314], [8.2, 338], [0, 338]], 20), x, 0, z), G.at(G.lathe([[0, 368], [8, 368], [8, 373], [5, 375], [5, 392], [6.5, 393], [6.5, 397], [0, 397]], 20), x, 0, z));
-      injBlk.push(G.at(G.lathe([[0, 338], [10.6, 338], [11, 341], [11, 364], [9, 368], [0, 368]], 20), x, 0, z), G.at(G.rbox(16, 9, 11, 2), x + out * 11, 388, z), G.at(G.rbox(9, 11, 13, 2), x + out * 21, 388, z));
-      seal.push(G.at(G.lathe([[3.6, 244], [4.4, 244], [4.4, 247], [3.6, 247]], 20, true), x, 0, z), G.at(G.lathe([[7.4, 262], [8.4, 262], [8.4, 265], [7.4, 265]], 20, true), x, 0, z));
-      const put = g => along(g, plugBase(out), plugAxis(out), z);
-      const thread = [[0, 0], [5.9, 0]]; for (let y = .8; y < 18; y += 1.5) thread.push([6, y], [5.3, y + .75]); thread.push([6, 19], [0, 19]);
-      plug.push(put(G.lathe(thread, 12)), put(G.lathe([[0, 19], [8.8, 19], [8.8, 21], [0, 21]], 24)), put(G.lathe([[0, 21], [9.2, 21], [9.2, 28], [0, 28]], 6)), put(G.lathe([[0, 28], [7.2, 28], [6.6, 33], [0, 33]], 24)), put(G.lathe([[0, 56], [3, 56], [3, 58], [2.2, 59], [3.2, 60], [3.2, 63], [0, 63]], 14)),
-        put(G.cyl([0, -3.4, 0], [0, 0, 0], .8, .8, 10)), put(G.cyl([4.6, -4.6, 0], [4.6, .5, 0], .8, .8, 8)), put(G.at(G.rbox(5.8, 1.3, 2.2, .4), 2, -4.6, 0)));
-      const porc = [[0, 33], [5.6, 33], [5.6, 40]]; for (let y = 40; y < 52; y += 3) porc.push([4.6, y + 1], [5.3, y + 2], [5.3, y + 3]); porc.push([4.2, 56], [0, 56]);
-      cer.push(put(G.lathe(porc, 14)), put(G.lathe([[0, -2.6], [1.2, -2.6], [3.6, 0], [0, 0]], 16)));
-      const [bx, by] = plugBase(out), [tx, ty] = plugAxis(out), q = (d, e = 0) => [bx + tx * d - out * ty * e * 0, by + ty * d + e, z];
-      boot.push(put(G.lathe([[5.8, 40], [7.4, 42], [7.4, 74], [8.4, 76], [8.4, 80], [7.4, 82], [8.4, 84], [8.4, 88], [7.4, 90], [7.4, 118], [3.6, 118], [3.6, 63], [5.8, 56]], 20, true)),
-        put(G.lathe([[9.4, 116], [12, 116.5], [12.5, 119], [12, 122], [8.6, 124], [7.4, 124]], 22, false)));
-      const e0 = q(117), cu = X(121), cv = 366;                                    // bobin gövdesi merkezi
-      boot.push(G.pipe([e0, q(128), [X(107), 331, z], [X(116), 340, z], [cu, cv - 22, z]], 8.6, 0, { seg: 16, rad: 14, tension: .5 }), G.cyl([cu, cv - 32, z], [cu, cv - 22, z], 11, 13, 18));
-      const g = l => l.map(m => G.at(m, 0, 0, z));
-      coil.push(G.at(G.rbox(25, 50, 47, 6, 2), cu, cv, z), G.at(G.rbox(17, 60, 38, 5, 2), cu - out * 1, cv + 1, z), G.at(G.rbox(8, 17, 66, 4, 1), cu - out * 8, cv + 8, z), G.at(G.rbox(16, 14, 20, 2, 1), cu + out * 1, cv + 34, z + 6));
-      for (const k of [-1, 0, 1]) coil.push(G.at(G.rbox(2, 40, 4, .8, 1), cu + out * 12.8, cv, z + k * 13));
-      coilPin.push(G.at(G.rbox(12, 9, 15, 1.5), cu + out * 1, cv + 42, z + 6));
-      for (const k of [-1, 1]) { coilPin.push(G.cyl([cu - out * 12, cv + 8, z + k * 27], [X(93), cv + 8, z + k * 27], 4.6, 4.6, 12)); coilPul.push(G.bolt([cu - out * 3.8, cv + 8, z + k * 27], [out, 0, 0], 6)); }
-    }
-    add(bank, 'enjektor', 'Direkt enjektör', 'yakit', 'Yanma odasının tepesinde merkezi konumlu; benzini 350 bar basınçla doğrudan silindire püskürtür.', 'resmi', [0, 400, 0], mesh(G.merge(inj), M.brushed), mesh(G.merge(injBlk), M.black), mesh(G.merge(seal), M.copper));
-    add(bank, 'buji', 'Buji', 'yakit', `Kafaya egzoz yanından girer (parça çizimi 0021); ${S.PLUG.tilt}° eğim ve M12 diş kestirim. Sırası 1-5-3-7-4-8-2-6.`, 'tahmin', [60 * out, 370, 0], mesh(G.merge(plug), M.steel), mesh(G.merge(cer), M.ceramic));
-    // ateşleme tesisatı: kıvrımlı kılıf içinde ana demet, bobin başına dal, kelepçeli askı, uçta çok kutuplu fiş
-    const kil = [], ask = [], ask2 = [], z0 = cyl[0].z - 22, LU = 112, LV = 424;
-    kil.push(G.kilif([[X(LU), LV - 3, z0], ...cyl.map(c => [X(LU + (c.i % 2 ? .8 : -.8)), LV + (c.i % 3 - 1), c.z + 20]), [X(LU), LV, 205], [X(LU - 6), LV + 2, 236]], 5.6));
-    for (const c of cyl) { const z = c.z; kil.push(G.kilif([[X(122), 411, z + 6], [X(122), 420, z + 8], [X(118), LV, z + 16], [X(LU + .5), LV, z + 26]], 3.1, { rad: 6, adim: 2.4 })); ask.push(G.ring([X(LU), LV, z + 24], [X(LU), LV, z + 34], 7, 5.2, 14)); }
-    for (const z of [cyl[1].z - 52, cyl[2].z - 52, cyl[3].z - 52]) ask2.push(G.ring([X(LU), LV, z - 5], [X(LU), LV, z + 5], 7.3, 5.4, 16));
-    ask.push(G.at(G.rbox(25, 17, 30, 3, 1), X(LU - 9), LV + 3, 249), G.at(G.rbox(28, 20, 5, 2, 1), X(LU - 9), LV + 3, 242));
-    add(bank, 'bobin', 'Ateşleme bobini', 'yakit', 'Kapağın egzoz yanında duran yassı bobin; dirsekli lastik kılıfla bujiye iner (parça çizimi 0021). Bağlantı ayakları ve boyutları kestirim.', 'cizim', [150 * out, 330, 0], mesh(G.merge([...coil, ...boot]), M.plastic), mesh(G.merge(coilPin), M.boltBlack), mesh(G.merge(coilPul), M.h.celik), mesh(G.merge(kil), M.h.oluklu), mesh(G.merge(ask), M.plastic), mesh(G.merge(ask2), M.h.celik));
+    // ---------- kapağın üstü: enjektör, buji, bobin, ray (kapak-ustu.js) ----------
+    const u = ustu(b);
+    add(bank, 'enjektor', 'Direkt enjektör', 'yakit', 'Yanma odasının tepesinde merkezi konumlu; benzini 350 bar basınçla doğrudan silindire püskürtür. Biçimi parça çizimi 0022’den: kapaktaki kovana oturan lastik yaka, kaburgalı gövde, yana bakan soket.', 'cizim', [0, 400, 0], ...u.enjektor);
+    add(bank, 'buji', 'Buji', 'yakit', `Kafaya egzoz yanından girer (parça çizimi 0021); boyu ve bilezikleri oradan, ${S.PLUG.tilt}° eğim ve M12 diş kestirim. Sırası 1-5-3-7-4-8-2-6.`, 'tahmin', [60 * out, 370, 0], ...u.buji);
+    add(bank, 'bobin', 'Ateşleme bobini', 'yakit', 'Kapağın egzoz yanında, silindir aralarındaki çukura yatan yassı bobin; iki cıvatayla kapağa bağlanır, alt ucundaki dirsekli lastik boğazla bujiye iner. Biçim ve yer parça çizimi 0021 ve 0030’dan (±4 mm).', 'cizim', [150 * out, 330, 0], ...u.bobin);
+    add(bank, 'yakit-rayi', 'Yakıt rayı (350 bar)', 'yakit', 'Çelik ortak ray: yüksek basınçlı benzini dört enjektöre eşit dağıtır. Altı ayakla kapağa bağlanır; giriş rekoru arkada, basınç algılayıcısı öndedir (parça çizimi 0022; yükseklik payı ±8 mm).', 'cizim', [0, 470, 0], ...u.ray);
 
-    // kıvılcım / püskürtme göstergesi yok: yakıt rayı ve yüksek basınç pompası
-    const rail = [], fit = [], railZ0 = cyl[0].z - 26, railZ1 = cyl[3].z + 26, ru = S.INJ.u, rv = 411;                 // yeri 0022'ye göre; biçimi geçici (Paket 1'in ikinci yarısı)
-    rail.push(G.pipe([[X(ru), rv, railZ0], [X(ru), rv, (railZ0 + railZ1) / 2], [X(ru), rv, railZ1]], 8.5, 5, { seg: 8, rad: 16 }));
-    for (const e of [[railZ0, -1], [railZ1, 1]]) fit.push(G.cyl([X(ru), rv, e[0]], [X(ru), rv, e[0] + e[1] * 7], 10, 10, 6), G.cyl([X(ru), rv, e[0] + e[1] * 7], [X(ru), rv, e[0] + e[1] * 13], 6, 4.5, 16));
-    for (const c of cyl) { const z = c.z;
-      fit.push(G.cyl([X(ru), 394, z], [X(ru), rv - 7, z], 5.8, 5.8, 6), G.cyl([X(ru), rv - 9, z], [X(ru), rv - 5, z], 8, 8, 16));
-    }
-    for (const z of [cyl[0].z + 52, cyl[2].z + 52]) fit.push(G.ring([X(ru), rv, z - 5], [X(ru), rv, z + 5], 11.5, 8.5, 28), G.cyl([X(ru), 369, z], [X(ru), rv - 8, z], 6, 5, 16));
-    const pu = S.CAM.I.u, pv = S.CAM.I.v;
-    const kz = b ? -12 + S.BANK_OFFSET : -3 - S.BANK_OFFSET, kv = J + 100, x = X(pu);            // kule ekseni ve tepesi (0012, kapak.js)
-    const hp = [G.pipe([[x, kv + 37, kz], [X(pu + 6), kv + 47, kz + 4], [X(pu + 26), kv + 40, kz + 20], [X(ru - 18), rv + 32, kz + 34], [X(ru), rv + 20, kz + 38], [X(ru), rv + 6, kz + 38]], 4.2, 2.4, { seg: 32, rad: 10, tension: .4 }),
-      G.pipe([[X(pu - 14), kv + 20, kz], [X(pu - 30), kv + 22, kz], [X(pu - 38), kv + 10, kz - 10], [X(pu - 38), kv - 20, kz - 40]], 6, 4, { seg: 28, rad: 12 })];
-    add(bank, 'yakit-rayi', 'Yakıt rayı (350 bar)', 'yakit', 'Paslanmaz ortak ray: yüksek basınçlı benzini dört enjektöre eşit dağıtır.', 'tahmin', [0, 470, 0], mesh(G.merge([...rail, ...hp.slice(0, 1)]), M.h.aluMach), mesh(G.merge(fit), M.h.celik), mesh(hp[1], M.h.rubber));
-
-    const body = [G.cyl([x, kv + .3, kz], [x, kv + 6, kz], 23, 22, 36), G.cyl([x, kv + 6, kz], [x, kv + 31, kz], 17, 16.5, 32), G.cyl([x, kv + 31, kz], [x, kv + 36, kz], 14, 12, 32)];
-    const pbolt = [G.cyl([x, kv + 35, kz], [x, kv + 42, kz], 7, 7, 6), G.cyl([X(pu - 13), kv + 20, kz], [X(pu - 20), kv + 20, kz], 8, 8, 6)];
-    const plunger = new THREE.Group(); plunger.add(mesh(G.merge([G.cyl([0, 0, kz - 5], [0, 0, kz + 5], 5, 5, 20), G.cyl([0, 2, kz], [0, 22, kz], 9, 9, 20), G.cyl([0, 22, kz], [0, 82, kz], 3.5, 3.5, 16), G.at(G.spring(8, 1.2, 44, 6, 60), 0, 22, kz)]), M.steel)); plunger.position.set(x, pv + 22, 0);
-    add(bank, 'yb-pompa', 'Yüksek basınç yakıt pompası', 'yakit', 'Kapağın kulesine oturur (parça çizimi 0012 ve 0023); emme eksantriğinin ortasındaki kamla çalışır, basıncı 350 bara çıkarır. Gövde biçimi ve üç tepeli kam kestirim.', 'tahmin', [0, 470, 0], mesh(G.boxUV(G.merge(body)), M.h.aluDark), mesh(G.merge(pbolt), M.h.celik), plunger);
+    // yüksek basınç pompası: kulenin ekseninde, V'ye yatık. Grup eksantrik ekseninde durur, kendi +y'si kule eksenidir; kova yalnız y'de oynar
+    const pg = new THREE.Group(), plunger = new THREE.Group(); pg.position.set(X(S.CAM.I.u), S.CAM.I.v, KULE.z(b)); pg.rotation.z = out * KULE.egim; plunger.add(mesh(G.merge([G.cyl([0, 0, -6], [0, 0, 6], KULE.makara, KULE.makara, 16), G.lathe([[13.5, 2], [16.4, 2], [16.4, 30], [14.4, 30], [14.4, 6], [0, 6]], 20), G.cyl([0, 6, 0], [0, 58, 0], 3.5, 3.5, 10), G.at(G.spring(12.4, 1.6, 34, 4.5, 40), 0, 24, 0)]), M.steel)); pg.add(plunger);
+    add(bank, 'yb-pompa', 'Yüksek basınç yakıt pompası', 'yakit', 'Kapağın V’ye 21° yatık kulesine oturur; emme eksantriğindeki kam makaralı kovayı iter, pompa benzini 350 bara çıkarıp çelik boruyla raya basar. Gövde, solenoid, siyah şapka ve boru parça çizimi 0023’ten, kulenin yeri dört çizimden (±8 mm). Üç tepeli kam kestirim.', 'cizim', [0, 470, 0], ...u.pompa, pg);
+    add(bank, 'pompa-sapkasi', 'Pompa şapkası', 'yakit', 'Yüksek basınç pompasını örten siyah plastik kapüşon; kuleyle aynı eğimdeki üç bosa cıvatalanır, vadi yanı soket ve boru için açıktır. Biçim parça çizimi 0023’ten, ayak yerleri 0012 ve 0021’den.', 'cizim', [0, 620, 0], ...u.sapka);
+    add(bank, 'vvtsolenoid', 'VVT solenoidleri', 'kafa', 'Kapağın arka ucunda iki yağ valfi: her biri bir eksantriğin faz değiştiricisine giden yağı yönetir. Çentikli sürgü, sac gövde ve siyah soket parça çizimi 0012’den.', 'cizim', [0, 380, 60], ...u.vvt);
+    // kablo kanalı, tesisat, sekonder hava (tesisat.js)
+    const yon = (x, y, z) => { const a = -K.bankRot(b); return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z]; };
+    add(bank, 'kablo-kanali', 'Kablo kanalı', 'yakit', 'Yakıt rayının üstünde boylu boyunca yatan siyah plastik oluk: bobin, enjektör, pompa ve solenoidlere giden kabloları toplar, egzoz yanında sac ayakla, V yanında saplamayla kapağa tutunur. Biçim ve yer parça çizimi 0039’dan (±7 mm).', 'cizim', [30 * out, 560, 0], ...u.kanal);
+    add(bank, 'motor-tesisati', 'Motor tesisatı ve fişler', 'yakit', 'Kanaldan her bobine, enjektöre, pompa solenoidine, VVT solenoidine ve ray basınç algılayıcısına inen kollar ve fişleri. Bobin kollarının kavisi ve aralığı parça çizimi 0039’dan; kanalın altında kalan enjektör kolları kestirimdir.', 'cizim', [90 * out, 470, 0], ...u.demet);
+    add(bank, 'govde-tesisati', 'Gövde tesisatı kolu', 'yakit', 'İki kanalın arkasından çıkan kalın demet: ucundaki büyük soketle arabanın gövdesindeki motor beynine gider. Parça çizimi 0039’daki kol çok daha uzundur, burada motorun hemen üstünde kısa kesildi.', 'cizim', yon(b ? -60 : 60, 420, 260), ...u.kol);
+    add(bank, 'sekonder-hava', 'Sekonder hava valfi', 'egzoz', 'Soğuk çalıştırmada egzoz kanallarına taze hava verir: yanmamış yakıt orada yanar, katalizör çabuk ısınır. Siyah valf, conta ve iki kafada ayrı döküm dirsek kafanın ön yüzüne cıvatalanır. Biçim ve yer parça çizimi 0025’ten (±6 mm), renkler kestirim.', 'cizim', yon(0, 70, -190), ...u.valf);
+    if (u.hortum) add(bank, 'sekonder-hava-hortumu', 'Sekonder hava hortumu', 'egzoz', 'Arkadaki elektrikli hava pompasından gelen kalın hortum sol kapağın üstünden öne uzanır, önde çatallanıp iki valfe bağlanır; ortasında akış algılayıcısı oturur. Güzergâh parça çizimi 0025’ten (±10 mm), sac ayağı kestirim.', 'cizim', yon(-60, 200, -190), ...u.hortum);
 
     dyn.push({ b, T, vm, sm, rm, rk, ro, cams, plunger, cyl });
   }
@@ -343,8 +312,8 @@ export function build({ THREE, S, K, G, M, CYL, st, app, reg, mesh }) {
       }
       // pompa pistonu üçlü kamın tepesinde
       if (!d.plunger.parent || d.plunger.parent.visible) {
-        const a = Math.PI / 2 - K.camRot(state.theta, state.vvtI);
-        d.plunger.position.y = S.CAM.I.v + 16 + 1.4 * Math.cos(3 * a) + 5;
+        const a = Math.PI / 2 + K.out(d.b) * KULE.egim - K.camRot(state.theta, state.vvtI);
+        d.plunger.position.y = 16 + 1.4 * Math.cos(3 * a) + KULE.makara;
       }
     }
   }
