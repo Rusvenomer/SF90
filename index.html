@@ -20,6 +20,8 @@
   <p>F154 FA, 3990 cc, 780 cv</p>
 </header>
 
+<div id="fps" hidden><b id="fpsn">0</b><span>FPS</span><p id="fpst"></p></div>
+
 <div id="modes" class="seg" role="group" aria-label="Görünüş">
   <button type="button" data-mode="tam" aria-pressed="true">Tam</button>
   <button type="button" data-mode="kesit" aria-pressed="false">Kesit</button>
@@ -86,10 +88,13 @@
       </div>
       <h2>Render kalitesi</h2>
       <div class="seg" role="group" aria-label="Render kalitesi">
-        <button type="button" data-quality="ultra" aria-pressed="true">Ultra</button>
+        <button type="button" data-quality="auto" aria-pressed="true">Otomatik</button>
+        <button type="button" data-quality="ultra" aria-pressed="false">Ultra</button>
         <button type="button" data-quality="yuksek" aria-pressed="false">Yüksek</button>
         <button type="button" data-quality="performans" aria-pressed="false">Performans</button>
       </div>
+      <p class="note" id="qnow"></p>
+      <label class="check"><input type="checkbox" id="fpson"> FPS göstergesi</label>
       <h2>Ses kaynağı</h2>
       <div class="seg" role="group" aria-label="Ses kaynağı">
         <button type="button" data-audio="gercek" aria-pressed="true">Gerçek SF90</button>

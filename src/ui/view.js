@@ -2,6 +2,7 @@
 import { $, $$, el, text } from './dom.js';
 import { OLCU } from '../spec.js';
 const GUVEN = { resmi: 'Yayınlanmış veri', cizim: 'Parça çiziminden', foto: 'Fotoğraftan', tahmin: 'Kestirim' };
+export const kaliteAdi = app => app.qualities[app.quality].ad + (app.olcek < 1 ? `, %${Math.round(app.olcek * 100)} çözünürlük` : '');
 export function initView(app, fx, audio) {
   // Birebir sekmesi: ölçü sicili (spec.js OLCU)
   for (const [ad, deger, g, kaynak] of OLCU) { const li = document.createElement('li'), b = document.createElement('b'); text(b, `${ad}: ${deger}`); li.append(b, ` (${GUVEN[g].toLocaleLowerCase('tr')}). ${kaynak}`); $('#olculer').append(li); }
@@ -18,10 +19,10 @@ export function initView(app, fx, audio) {
 
   // stüdyo, render kalitesi ve ses kaynağı
   const syncStudio = () => { document.documentElement.dataset.studio = app.studio; for (const b of $$('[data-studio]')) b.setAttribute('aria-pressed', b.dataset.studio === app.studio); };
-  const syncQuality = () => { for (const b of $$('[data-quality]')) b.setAttribute('aria-pressed', b.dataset.quality === app.quality); };
+  const syncQuality = () => { for (const b of $$('[data-quality]')) b.setAttribute('aria-pressed', b.dataset.quality === (app.otoKalite ? 'auto' : app.quality)); text($('#qnow'), app.otoKalite ? `Cihazına göre seçiliyor. Şu an: ${kaliteAdi(app)}.` : 'Elle seçtin; cihaz yavaşlasa da değişmez.'); };
   const syncAudio = () => { if (!audio) return; for (const b of $$('[data-audio]')) b.setAttribute('aria-pressed', b.dataset.audio === audio.mode); };
   for (const b of $$('[data-studio]')) b.addEventListener('click', () => { app.setStudio(b.dataset.studio); try { localStorage.setItem('sf90-studio', app.studio); } catch {} syncStudio(); });
-  for (const b of $$('[data-quality]')) b.addEventListener('click', () => { app.setQuality(b.dataset.quality); try { localStorage.setItem('sf90-quality', app.quality); } catch {} syncQuality(); });
+  for (const b of $$('[data-quality]')) b.addEventListener('click', () => { app.setQuality(b.dataset.quality); try { localStorage.setItem('sf90-quality', b.dataset.quality); } catch {} syncQuality(); });
   for (const b of $$('[data-audio]')) b.addEventListener('click', async () => { if (!audio) return; await audio.setMode(b.dataset.audio); try { localStorage.setItem('sf90-audio', audio.mode); } catch {} syncAudio(); });
   app.on('studio', syncStudio);
   app.on('quality', syncQuality);
