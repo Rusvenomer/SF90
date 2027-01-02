@@ -33,15 +33,24 @@
 </div>
 
 <section id="console" aria-label="Sürüş kumandaları">
-  <div id="gauge" aria-label="Motor devri">
-    <div class="rev"><output id="rpm">3000</output><span>d/d</span></div>
+  <div id="gauge" aria-label="Motor devri, vites ve hız">
+    <div class="rev">
+      <output id="gear" aria-label="Vites" title="Aktif vites">1</output>
+      <output id="rpm">3000</output><span>d/d</span>
+    </div>
     <div class="bar" aria-hidden="true"><i id="rpmfill"></i><b></b></div>
     <div class="ticks" aria-hidden="true"><span>0</span><span>2</span><span>4</span><span>6</span><span>8 bin</span></div>
+    <div class="speed"><output id="speed">0</output><span>km/s</span></div>
   </div>
   <div class="drive">
     <button type="button" id="gas" class="accent" aria-label="Gaza bas, basılı tut">Gaza bas</button>
     <button type="button" id="run">Durdur</button>
     <button type="button" id="sound" aria-pressed="false">Ses kapalı</button>
+  </div>
+  <div class="gearbox" role="group" aria-label="8 ileri F1 DCT vites kumandası">
+    <button type="button" id="gearDown" aria-label="Vites düşür">−<kbd>Q</kbd></button>
+    <button type="button" id="gearMode" aria-pressed="true" aria-label="Vites kipini değiştir">Oto DCT</button>
+    <button type="button" id="gearUp" aria-label="Vites yükselt">+<kbd>E</kbd></button>
   </div>
   <div class="sliders">
     <label>Devir <output id="rpmv"></output><input type="range" id="rpmr" min="900" max="8000" step="50" value="3000"></label>
@@ -109,6 +118,8 @@
 
     <div role="tabpanel" id="p-veriler" hidden>
       <dl id="live">
+        <div><dt>Vites</dt><dd><output id="d-gear">1</output> <span id="d-gmode">Oto</span></dd></div>
+        <div><dt>Hız</dt><dd><output id="d-speed">0</output> km/s</dd></div>
         <div><dt>Güç</dt><dd><output id="d-pow">0</output> cv</dd></div>
         <div><dt>Tork</dt><dd><output id="d-tq">0</output> Nm</dd></div>
         <div><dt>Turbo basıncı</dt><dd><output id="d-boost">0</output> bar</dd></div>
@@ -141,6 +152,7 @@
         <li>2 adet IHI twin-scroll turbo, elektronik wastegate, Inconel manifold</li>
         <li>YASA MGU-K: 150 kW, 266 Nm</li>
         <li>7500 d/d'de 780 cv, 6000 d/d'de 800 Nm, en yüksek 8000 d/d</li>
+        <li>8 ileri Magna 8DCL900 F1 DCT şanzıman, 315/30 ZR20 arka lastik, 162 kW hibrit destek (toplam 1000 cv), &gt;340 km/s</li>
       </ul>
       <h3><span class="tag foto">Fotoğraftan</span></h3>
       <ul>
@@ -150,9 +162,9 @@
       </ul>
       <h3><span class="tag resmi">Gerçek kayıt (CC BY 3.0)</span></h3>
       <ul>
-        <li>Rölanti ve ilk ateşleme: <a href="https://commons.wikimedia.org/wiki/File:Ferrari_SF90_-_engine_and_exhaust_sound_(YouTube_hxXRbb6VFZw).opus" target="_blank" rel="noopener">Hungarian Supercar Spotters</a> (stok SF90 Stradale)</li>
-        <li>Devir döngüleri ve overrun patlamaları: <a href="https://commons.wikimedia.org/wiki/File:Ferrari_SF90_Spider_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_ZdG3MnSECDY).opus" target="_blank" rel="noopener">NOVITEC</a> (SF90 Spider Novitec egzoz)</li>
-        <li>Lisans: <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> — 44,1 kHz PCM kesit, 28 Hz filtre ve faz eşlemeli döngü işleme uygulandı (<code>assets/audio/ATTRIBUTION.md</code>).</li>
+        <li>İlk ateşleme, rölanti (~915 d/d) ve alt devirler (1710–1800 d/d): <a href="https://commons.wikimedia.org/wiki/File:Ferrari_SF90_-_engine_and_exhaust_sound_(YouTube_hxXRbb6VFZw).opus" target="_blank" rel="noopener">Hungarian Supercar Spotters</a> (%100 stok SF90 Stradale, doğal tını korunarak)</li>
+        <li>Üst devir döngüleri (2580–7350 d/d) ve 8-DCT vites geçişleri: <a href="https://commons.wikimedia.org/wiki/File:Ferrari_SF90_Spider_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_ZdG3MnSECDY).opus" target="_blank" rel="noopener">NOVITEC</a> (F154 FA ham uyarım; minimum-fazlı stok SF90 + GPF spektral zarf filtresiyle fabrika egzoz tınısına eşitlendi)</li>
+        <li>Lisans: <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> — 44,1 kHz PCM, 28 Hz sıfır-faz HPF, 4-zamanlı faz-kilitli döngü (16 döngü + 3 tekil) ve stok GPF profili uygulandı (<code>assets/audio/ATTRIBUTION.md</code>).</li>
       </ul>
       <h3><span class="tag tahmin">Kestirim</span></h3>
       <ul>
@@ -161,6 +173,7 @@
         <li>Döküm biçimleri ve boru yolları</li>
         <li>Ateşleme sırası ve silindir numaraları (ikincil kaynak)</li>
         <li>Basınç, sıcaklık, turbo değerleri ve yedek fiziksel DSP ses modeli</li>
+        <li>8 ileri F1 DCT dişli oranları, son dişli (4,33) ve aerodinamik/sürtünme katsayıları</li>
       </ul>
       <p class="note">Ferrari S.p.A. ile bağlantılı değildir, bağımsız eğitim modelidir.</p>
     </div>

@@ -53,28 +53,46 @@ export function applyBiquad(data, sr, type, freq, gainDb, Q = 0.7071) {
   }
 }
 
-// v2 manifest WAV'ları zaten çift-çevrim hizalı, faz-kilitli ve stok SF90 spektrumuna eşitlenmiş gelir.
-// Burada yalnızca hafif DC temizliği, çift-çevrim doğrulama ve güvenli RMS/tepe dengesi uygulanır.
+// v3 manifest WAV'ları 4'ün katı çevrimli (720° 4-zamanlı), 0° faz-kilitli ve stok SF90+GPF profiline eşitlenmiş gelir.
+// Burada DC temizliği, 4-zamanlı çevrim doğrulaması, sıfır-kaydırma koruması ve güvenli RMS/tepe dengesi uygulanır.
 export function prepareZoneData(buf, zoneMeta) {
   const sr = buf.sampleRate;
   const nRaw = buf.length;
   const raw = new Float32Array(nRaw);
   raw.set(buf.getChannelData(0));
 
-  // 1) Hafif 24 Hz DC temizleyici
-  const dcR = Math.exp((-2 * Math.PI * 24) / sr);
-  let px = 0, py = 0;
-  for (let i = 0; i < nRaw; i++) {
-    const x = raw[i];
-    const y = x - px + dcR * py;
-    px = x; py = y;
-    raw[i] = y;
+  // 1) 4-zamanlı tam ateşleme çevrimi (cycles % 4 == 0 -> 0.25*f4, 0.5*f4, 0.75*f4 ve f4 kesintisiz sarmalama)
+  let cycles = zoneMeta.cycles > 0 ? zoneMeta.cycles : Math.max(8, Math.round((nRaw / sr) * zoneMeta.f4Hz));
+  if (cycles >= 8 && (cycles & 3)) cycles -= (cycles & 3);
+  else if (cycles > 4 && (cycles & 1)) cycles -= 1;
+  const N = Math.min(nRaw, Math.round((cycles / zoneMeta.f4Hz) * sr));
+  const isPreAligned = zoneMeta.cycles > 0 && (zoneMeta.cycles & 3) === 0 && nRaw === N;
+
+  // 2) Sıfır-fazlı DC ofset temizliği (v3 dosyaları zaten 28 Hz 4. derece sıfır-faz HPF'lidir;
+  // fallback ham kayıtlarda kuyruktan ön-ısıtmalı 24 Hz DC filtresi eklenir)
+  let mean = 0;
+  for (let i = 0; i < nRaw; i++) mean += raw[i];
+  mean /= Math.max(1, nRaw);
+  if (Math.abs(mean) > 1e-7) {
+    for (let i = 0; i < nRaw; i++) raw[i] -= mean;
+  }
+  if (!isPreAligned) {
+    const dcR = Math.exp((-2 * Math.PI * 24) / sr);
+    let px = 0, py = 0;
+    const warm = Math.min(nRaw, Math.round(sr * 0.05));
+    for (let i = nRaw - warm; i < nRaw; i++) {
+      const x = raw[i];
+      py = x - px + dcR * py;
+      px = x;
+    }
+    for (let i = 0; i < nRaw; i++) {
+      const x = raw[i];
+      const y = x - px + dcR * py;
+      px = x; py = y;
+      raw[i] = y;
+    }
   }
 
-  // 2) Çift sayıda tam ateşleme çevrimi (f4 ve 0.5*f4 kesintisiz sarmalama)
-  let cycles = zoneMeta.cycles > 0 ? zoneMeta.cycles : Math.max(8, Math.round((nRaw / sr) * zoneMeta.f4Hz));
-  if (cycles > 8 && (cycles & 1)) cycles -= 1;
-  const N = Math.min(nRaw, Math.round((cycles / zoneMeta.f4Hz) * sr));
   const d = new Float32Array(N);
   d.set(raw.subarray(0, N));
 
@@ -84,7 +102,7 @@ export function prepareZoneData(buf, zoneMeta) {
       const w = 0.5 - 0.5 * Math.cos((i / xf) * Math.PI);
       d[i] = d[i] * w + raw[N + i] * (1 - w);
     }
-  } else {
+  } else if (!isPreAligned || Math.abs(d[0] - d[N - 1]) > 0.06) {
     const xf = Math.min(32, N >> 4);
     for (let i = 0; i < xf; i++) {
       const w = 0.5 - 0.5 * Math.cos((i / xf) * Math.PI);
@@ -94,7 +112,7 @@ export function prepareZoneData(buf, zoneMeta) {
     }
   }
 
-  // 3) Temel ateşleme fazını (f4) 0. örnekte 0.0 rad'a kilitle
+  // 3) Temel ateşleme fazını (f4) 0. örnekte 0.0 rad'a kilitle (shift === 0 ise dikişe dokunma!)
   const w4 = (2 * Math.PI * cycles) / N;
   let re = 0, im = 0;
   for (let i = 0; i < N; i++) {
@@ -104,9 +122,14 @@ export function prepareZoneData(buf, zoneMeta) {
   }
   const ph = Math.atan2(im, re);
   const shift = ((Math.round((-ph / (2 * Math.PI)) * (N / cycles)) % N) + N) % N;
-  const aligned = new Float32Array(N);
-  for (let i = 0; i < N; i++) {
-    aligned[i] = d[(i + shift) % N];
+  let aligned;
+  if (shift !== 0) {
+    aligned = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      aligned[i] = d[(i + shift) % N];
+    }
+  } else {
+    aligned = d;
   }
 
   // 4) Temiz RMS eşitleme (0.22) + güvenli tepe sınırı (<= 0.86)
@@ -135,16 +158,16 @@ export function prepareZoneData(buf, zoneMeta) {
   };
 }
 
-// Worklet içine aktarılacak gerçek stok SF90 marş verisi (Float32Array)
-export function prepareStartData(buf) {
+// Worklet içine aktarılacak tekil gerçek kayıtlar (marş, 8-DCT upshift, 8-DCT downshift)
+export function prepareOneshotData(buf, fadeInSec = 0.004, fadeOutSec = 0.028, maxPeak = 0.86) {
   const sr = buf.sampleRate;
   const n = buf.length;
   const d = new Float32Array(n);
   d.set(buf.getChannelData(0));
 
   applyBiquad(d, sr, 'highpass', 26, 0, 0.7071);
-  const fi = Math.min(n >> 2, Math.round(sr * 0.006));
-  const fo = Math.min(n >> 2, Math.round(sr * 0.065));
+  const fi = Math.min(n >> 2, Math.round(sr * fadeInSec));
+  const fo = Math.min(n >> 2, Math.round(sr * fadeOutSec));
   for (let i = 0; i < fi; i++) d[i] *= 0.5 - 0.5 * Math.cos((i / fi) * Math.PI);
   for (let i = 0; i < fo; i++) d[n - fo + i] *= 0.5 + 0.5 * Math.cos((i / fo) * Math.PI);
 
@@ -153,11 +176,16 @@ export function prepareStartData(buf) {
     const av = Math.abs(d[i]);
     if (av > peak) peak = av;
   }
-  if (peak > 0.84) {
-    const g = 0.84 / peak;
+  if (peak > maxPeak) {
+    const g = maxPeak / peak;
     for (let i = 0; i < n; i++) d[i] *= g;
   }
   return d;
+}
+
+// Geriye dönük uyumlu stok SF90 marş hazırlayıcısı (Float32Array)
+export function prepareStartData(buf) {
+  return prepareOneshotData(buf, 0.006, 0.065, 0.84);
 }
 
 // Doğal, metalik çınlamasız stüdyo erken yansıma ve kısa hacim IR'si (giallo / showroom / atolye)

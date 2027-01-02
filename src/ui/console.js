@@ -1,10 +1,11 @@
-// Sürüş kumandaları: gaz, devir, yük, zaman ölçeği, duraklatma, krank açısı, ses.
+// Sürüş kumandaları: gaz, 8 ileri F1 DCT vites, devir, yük, zaman ölçeği, duraklatma, krank açısı, ses.
 import { $, text, num } from './dom.js';
 export function initConsole(app, audio) {
   const st = app.st, rpmr = $('#rpmr'), loadr = $('#loadr'), tsr = $('#tsr'), thr = $('#thr'), gas = $('#gas'), run = $('#run'), pause = $('#pause'), sound = $('#sound'), fill = $('#rpmfill');
+  const gearEl = $('#gear'), speedEl = $('#speed'), gearDown = $('#gearDown'), gearUp = $('#gearUp'), gearMode = $('#gearMode');
   let held = false, dragRpm = false, scrub = false;
 
-  const gasOn = () => { if (held) return; held = true; gas.classList.add('down'); if (!st.running) { st.running = true; syncRun(); } st.mode = 'free'; st.throttle = 1; };
+  const gasOn = () => { if (held) return; held = true; gas.classList.add('down'); if (!st.running) { st.running = true; syncRun(); } st.mode = st.gear === 0 ? 'free' : 'drive'; st.throttle = 1; };
   const gasOff = () => { if (!held) return; held = false; gas.classList.remove('down'); st.throttle = 0; };
   gas.addEventListener('pointerdown', e => { e.preventDefault(); gas.focus(); try { gas.setPointerCapture(e.pointerId); } catch { /* yoksay */ } gasOn(); });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) gas.addEventListener(ev, gasOff);
@@ -19,7 +20,47 @@ export function initConsole(app, audio) {
   loadr.addEventListener('input', () => { if (st.mode !== 'dyno') rpmr.value = Math.round(st.rpm / 50) * 50; dyno(); text($('#loadv'), '%' + loadr.value); });
 
   const syncRun = () => text(run, st.running ? 'Durdur' : 'Çalıştır');
-  run.addEventListener('click', () => { st.running = !st.running; if (st.running && st.mode === 'free') st.throttle = 0; syncRun(); });
+  run.addEventListener('click', () => { st.running = !st.running; if (st.running && st.mode !== 'dyno') st.throttle = 0; syncRun(); });
+
+  let lastGear = -1, lastGearMode = '', lastEventId = st.shiftEventId, shiftFlashUntil = 0, lastShiftCls = false, lastBlockedCls = false, lastSpeed = -1;
+  const syncGear = () => {
+    if (st.gear !== lastGear) {
+      lastGear = st.gear;
+      text(gearEl, st.gear === 0 ? 'N' : String(st.gear));
+      gearEl.classList.toggle('neutral', st.gear === 0);
+      gearDown.disabled = st.gear <= 0;
+      gearUp.disabled = st.gear >= 8;
+    }
+    if (st.gearMode !== lastGearMode) {
+      lastGearMode = st.gearMode;
+      const auto = st.gearMode === 'auto';
+      gearMode.setAttribute('aria-pressed', auto);
+      text(gearMode, auto ? 'Oto DCT' : 'Manuel');
+    }
+    if (st.shiftEventId !== lastEventId) {
+      lastEventId = st.shiftEventId;
+      shiftFlashUntil = performance.now() + 140;
+    }
+    const blocked = st.shiftBlocked > 0;
+    if (blocked !== lastBlockedCls) {
+      lastBlockedCls = blocked;
+      gearEl.classList.toggle('blocked', blocked);
+    }
+    const shifting = !blocked && (st.shiftDir !== 0 || performance.now() < shiftFlashUntil);
+    if (shifting !== lastShiftCls) {
+      lastShiftCls = shifting;
+      gearEl.classList.toggle('shift', shifting);
+    }
+    const spd = Math.round(st.speedKmh);
+    if (spd !== lastSpeed) {
+      lastSpeed = spd;
+      text(speedEl, String(spd));
+    }
+  };
+  gearUp.addEventListener('click', () => { st.shiftUp(); syncGear(); });
+  gearDown.addEventListener('click', () => { st.shiftDown(); syncGear(); });
+  gearMode.addEventListener('click', () => { st.setGearMode(st.gearMode === 'auto' ? 'manual' : 'auto'); syncGear(); });
+  syncGear();
 
   const setTs = () => { st.timeScale = 2000 ** (tsr.value / 1000 - 1); const d = 1 / st.timeScale; text($('#tsv'), d < 1.02 ? 'gerçek hız' : `1/${num(d < 10 ? +d.toFixed(1) : Math.round(d), d < 10 && d % 1 > .05 ? 1 : 0)} hız`); };
   tsr.value = Math.round((1 + Math.log(1 / 120) / Math.log(2000)) * 1000); setTs(); tsr.addEventListener('input', setTs); st.timeScale = 1 / 120; text($('#tsv'), '1/120 hız');
@@ -44,7 +85,7 @@ export function initConsole(app, audio) {
 
   let lastBarScale = -1, lastHot = null;
   return {
-    togglePause: () => setPause(!st.paused), setPause,
+    togglePause: () => setPause(!st.paused), setPause, syncGear,
     frame() {
       const s = Math.min(1, st.rpm / 8000);
       if (Math.abs(s - lastBarScale) >= 0.0005) {
@@ -56,13 +97,15 @@ export function initConsole(app, audio) {
         lastHot = hot;
         fill.classList.toggle('hot', hot);
       }
+      syncGear();
     },
     update() {
       const r = String(Math.round(st.rpm / 10) * 10); text($('#rpm'), r);
-      if (st.mode === 'free' && !dragRpm) rpmr.value = st.rpm;
-      text($('#rpmv'), (st.mode === 'dyno' ? rpmr.value : r) + ' d/d');
-      const l = st.mode === 'free' ? Math.round(st.load * 100) : +loadr.value;
-      if (st.mode === 'free') loadr.value = l;
+      const live = st.mode !== 'dyno';
+      if (live && !dragRpm) rpmr.value = st.rpm;
+      text($('#rpmv'), (live ? r : rpmr.value) + ' d/d');
+      const l = live ? Math.round(st.load * 100) : +loadr.value;
+      if (live) loadr.value = l;
       text($('#loadv'), '%' + l);
       if (!scrub) thr.value = Math.round(st.theta);
       text($('#thv'), Math.round(st.theta) + '°');

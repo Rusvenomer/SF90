@@ -43,11 +43,20 @@ async function boot() {
 
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const t = e.target, typing = t.matches?.('input[type=search], input[type=text], textarea');
+    const t = e.target, typing = t.matches?.('input[type=search], input[type=text], textarea') || t.isContentEditable;
     if (e.key === 'Escape') { view.select(null); return; }
     if (typing) return;
     if (e.key === ' ' && !t.closest?.('button, input, [role=button]')) { e.preventDefault(); consoleUI.togglePause(); }
     else if (/^[1-8]$/.test(e.key)) view.go(view.viewIds[e.key - 1]);
+    else if (!e.repeat && (e.key === 'e' || e.key === 'E' || (e.key === 'ArrowUp' && !t.matches?.('input[type=range]')))) {
+      if (e.key === 'ArrowUp') e.preventDefault();
+      a.st.shiftUp(); consoleUI.syncGear();
+    } else if (!e.repeat && (e.key === 'q' || e.key === 'Q' || (e.key === 'ArrowDown' && !t.matches?.('input[type=range]')))) {
+      if (e.key === 'ArrowDown') e.preventDefault();
+      a.st.shiftDown(); consoleUI.syncGear();
+    } else if (!e.repeat && (e.key === 'g' || e.key === 'G')) {
+      a.st.setGearMode(a.st.gearMode === 'auto' ? 'manual' : 'auto'); consoleUI.syncGear();
+    }
   });
 
   // döngü
