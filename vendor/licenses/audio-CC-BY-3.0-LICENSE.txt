@@ -1,5 +1,5 @@
-Creative Commons Attribution 3.0 Unported (CC BY 3.0) — Audio Asset Notice
-============================================================================
+Creative Commons Attribution 3.0 Unported (CC BY 3.0) — Audio Asset Notice (v3)
+===============================================================================
 
 License URL: https://creativecommons.org/licenses/by/3.0/
 Legal Code:  https://creativecommons.org/licenses/by/3.0/legalcode
@@ -9,39 +9,55 @@ vehicles sourced from Wikimedia Commons. Both original YouTube source videos
 were published under the Creative Commons Attribution license (CC BY 3.0,
 reuse and remix allowed with attribution).
 
-1) Source A — Stock Ferrari SF90 Stradale
+1) Source A — Stock Ferrari SF90 Stradale (100% factory stock exhaust + GPF)
    - Title:          Ferrari SF90 - engine and exhaust sound (YouTube hxXRbb6VFZw).opus
    - Author/Credit:  Hungarian Supercar Spotters (YouTube)
    - Wikimedia URL:  https://commons.wikimedia.org/wiki/File:Ferrari_SF90_-_engine_and_exhaust_sound_(YouTube_hxXRbb6VFZw).opus
    - Original URL:   https://www.youtube.com/watch?v=hxXRbb6VFZw
    - License:        CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
-   - Used for:       sf90_idle.wav, sf90_start.wav
+   - Used for:       sf90_start.wav, sf90_idle.wav, sf90_on_1800.wav,
+                     sf90_off_1700.wav
 
-2) Source B — Ferrari SF90 Spider (NOVITEC Exhaust — stock-profile shaped)
+2) Source B — Ferrari SF90 Spider (NOVITEC Exhaust — stock SF90+GPF shaped)
    - Title:          Ferrari SF90 Spider with Novitec exhaust - engine and exhaust sound (YouTube ZdG3MnSECDY).opus
    - Author/Credit:  NOVITEC (YouTube)
    - Wikimedia URL:  https://commons.wikimedia.org/wiki/File:Ferrari_SF90_Spider_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_ZdG3MnSECDY).opus
    - Original URL:   https://www.youtube.com/watch?v=ZdG3MnSECDY
    - License:        CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
-   - Used for:       sf90_on_1800.wav, sf90_on_2400.wav, sf90_on_3300.wav,
-                     sf90_on_4600.wav, sf90_on_5600.wav, sf90_on_6700.wav,
-                     sf90_off_2300.wav, sf90_off_3150.wav, sf90_off_4050.wav,
-                     sf90_off_4800.wav
+   - Used for:       sf90_on_2550.wav, sf90_on_3200.wav, sf90_on_4300.wav,
+                     sf90_on_5000.wav, sf90_on_5850.wav, sf90_on_6550.wav,
+                     sf90_on_7350.wav, sf90_off_2550.wav, sf90_off_3150.wav,
+                     sf90_off_4000.wav, sf90_off_4950.wav, sf90_off_5500.wav,
+                     sf90_off_6300.wav, sf90_shift_up.wav, sf90_shift_down.wav
+
+Spectral Calibration References (acoustic measurement only — NO audio copied):
+   - Ferrari Roma (stock F154+GPF), Hungarian Supercar Spotters (YouTube),
+     CC BY 3.0: https://commons.wikimedia.org/wiki/File:Ferrari_Roma_-_engine_and_exhaust_sound_(YouTube_Rs9bRm4e3YE).opus
+   - Ferrari F8 Tributo (upper-RPM F154 harmonic reference), FiExhaust (YouTube),
+     CC BY 3.0: https://commons.wikimedia.org/wiki/File:Ferrari_F8_Tributo_-_engine_and_exhaust_sound_(YouTube_c-4R7yiua98).opus
 
 Modifications made (required attribution under CC BY 3.0):
 - Decoded Ogg Opus streams to 44.1 kHz mono 16-bit PCM WAV.
-- Applied 4th-order Butterworth high-pass filter at 28 Hz to remove subsonic
-  wind rumble and removed DC offset.
-- Selected speech-free stock startup and extended stock idle segments, and
-  clean steady or gently sweeping high-RPM F154 FA segments up to ~6660 RPM.
-- Phase-stabilized gently sweeping segments onto constant nominal RPM using
-  Viterbi harmonic tracking and cubic spline time-warping.
-- Trimmed every loop to an even integer number of firing cycles with equal-power
-  cosine overlap-add wrapping and zero-phase f4 alignment across all zones.
-- Applied smooth 1-octave minimum-phase spectral envelope shaping to Source B
-  segments to match measured factory stock SF90 Stradale exhaust/GPF timbre.
-- Gently leveled slow macro-envelope drift, normalized RMS loudness, and
-  limited peaks below -1.3 dBFS.
+- Applied zero-phase 4th-order Butterworth high-pass filter at 28 Hz to remove
+  subsonic wind rumble and removed DC offset.
+- Selected clean, speech-free stock SF90 Stradale startup, high-HSNR idle,
+  low-RPM on-load, and low-RPM off-load segments (preserving natural stock
+  timbre without artificial EQ), plus clean high-RPM F154 FA on-load pulls up
+  to ~7350 RPM, deceleration segments up to ~6300 RPM, and real 8-DCT upshift
+  and rev-match downshift transients.
+- Phase-stabilized all loop segments onto constant nominal RPM using two-stage
+  Viterbi harmonic tracking and Hilbert analytic-phase cubic spline time-warping
+  (residual pitch drift <= 0.01%).
+- Trimmed every loop to an integer multiple of 4 firing cycles (full 720-degree
+  four-stroke cycles, satisfying cycles % 2 == 0 and exact wrap continuity for
+  0.25*f4, 0.5*f4, 0.75*f4, f4, and higher orders) with phase-coherent cosine
+  overlap-add wrapping and fractional-sample 0.00-degree f4 zero-phase locking.
+- Applied 1-octave smoothed minimum-phase circular spectral envelope shaping to
+  Source B segments to remove aftermarket 2-6 kHz harshness and match measured
+  factory stock SF90 Stradale exhaust + GPF timbre smoothly across log-RPM.
+- Applied circular macro-envelope leveling (std(RMS_100ms) < 0.7 dB), normalized
+  all loops to -13.00 dBFS RMS, and applied transparent soft-knee peak limiting
+  keeping all peaks below -1.89 dBFS.
 
-Disclaimer: Neither Hungarian Supercar Spotters, NOVITEC, nor Ferrari S.p.A.
-endorses this independent educational project.
+Disclaimer: Neither Hungarian Supercar Spotters, NOVITEC, FiExhaust, nor
+Ferrari S.p.A. endorses this independent educational project.

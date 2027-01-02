@@ -1,171 +1,216 @@
 {
-  "version": 2,
+  "version": 3,
   "sampleRate": 44100,
   "loops": [
     {
       "id": "idle",
       "bank": "both",
       "file": "sf90_idle.wav",
-      "baseRpm": 888,
-      "f4Hz": 59.22,
-      "duration": 2.7695,
-      "cycles": 164,
+      "baseRpm": 915,
+      "f4Hz": 61.0,
+      "duration": 2.2951,
+      "cycles": 140,
       "source": "sf90_stock",
       "rangeSec": [
-        55.85,
-        58.85
+        40.7,
+        43.45
       ],
-      "label": "R\u00f6lanti (stok SF90 Stradale)"
+      "label": "Rölanti (stok SF90 Stradale, ~915 d/d)"
     },
     {
       "id": "on_1800",
       "bank": "on",
       "file": "sf90_on_1800.wav",
-      "baseRpm": 1815,
-      "f4Hz": 121.0,
-      "duration": 0.9752,
-      "cycles": 118,
-      "source": "sf90_novitec",
+      "baseRpm": 1800,
+      "f4Hz": 120.0,
+      "duration": 0.8,
+      "cycles": 96,
+      "source": "sf90_stock",
       "rangeSec": [
-        123.55,
-        124.6
+        6.46,
+        7.42
       ],
-      "label": "WOT alt devir (~1815 d/d)"
+      "label": "WOT alt devir (stok SF90 Stradale, ~1800 d/d)"
     },
     {
-      "id": "on_2400",
+      "id": "on_2550",
       "bank": "on",
-      "file": "sf90_on_2400.wav",
-      "baseRpm": 2340,
-      "f4Hz": 156.0,
-      "duration": 1.4744,
-      "cycles": 230,
+      "file": "sf90_on_2550.wav",
+      "baseRpm": 2580,
+      "f4Hz": 172.0,
+      "duration": 1.5581,
+      "cycles": 268,
       "source": "sf90_novitec",
       "rangeSec": [
-        18.68,
-        20.25
+        19.65,
+        21.6
       ],
-      "label": "WOT alt-orta devir (~2340 d/d)"
+      "label": "WOT alt-orta devir (~2580 d/d)"
     },
     {
-      "id": "on_3300",
+      "id": "on_3200",
       "bank": "on",
-      "file": "sf90_on_3300.wav",
-      "baseRpm": 3210,
-      "f4Hz": 214.0,
-      "duration": 2.3084,
-      "cycles": 494,
+      "file": "sf90_on_3200.wav",
+      "baseRpm": 3180,
+      "f4Hz": 212.0,
+      "duration": 1.434,
+      "cycles": 304,
       "source": "sf90_novitec",
       "rangeSec": [
-        133.95,
-        136.32
+        24.95,
+        26.68
       ],
-      "label": "WOT orta devir (~3210 d/d)"
+      "label": "WOT orta devir (~3180 d/d)"
     },
     {
-      "id": "on_4600",
+      "id": "on_4300",
       "bank": "on",
-      "file": "sf90_on_4600.wav",
-      "baseRpm": 4620,
-      "f4Hz": 308.0,
-      "duration": 1.948,
-      "cycles": 600,
+      "file": "sf90_on_4300.wav",
+      "baseRpm": 4320,
+      "f4Hz": 288.0,
+      "duration": 0.9861,
+      "cycles": 284,
       "source": "sf90_novitec",
       "rangeSec": [
-        48.18,
-        50.12
+        33.42,
+        34.56
       ],
-      "label": "WOT \u00fcst-orta devir (~4620 d/d)"
+      "label": "WOT orta-üst devir (~4320 d/d)"
     },
     {
-      "id": "on_5600",
+      "id": "on_5000",
       "bank": "on",
-      "file": "sf90_on_5600.wav",
-      "baseRpm": 5520,
-      "f4Hz": 368.0,
-      "duration": 1.3207,
-      "cycles": 486,
+      "file": "sf90_on_5000.wav",
+      "baseRpm": 5010,
+      "f4Hz": 334.0,
+      "duration": 1.4251,
+      "cycles": 476,
       "source": "sf90_novitec",
       "rangeSec": [
-        2.68,
-        4.1
+        52.5,
+        54.22
       ],
-      "label": "WOT y\u00fcksek devir (~5520 d/d)"
+      "label": "WOT üst-orta devir (~5010 d/d)"
     },
     {
-      "id": "on_6700",
+      "id": "on_5850",
       "bank": "on",
-      "file": "sf90_on_6700.wav",
-      "baseRpm": 6660,
-      "f4Hz": 444.0,
-      "duration": 1.464,
-      "cycles": 650,
+      "file": "sf90_on_5850.wav",
+      "baseRpm": 5850,
+      "f4Hz": 390.0,
+      "duration": 0.759,
+      "cycles": 296,
       "source": "sf90_novitec",
       "rangeSec": [
-        27.84,
-        29.38
+        10.26,
+        11.14
       ],
-      "label": "WOT \u00fcst devir (~6660 d/d)"
+      "label": "WOT yüksek devir (~5850 d/d)"
     },
     {
-      "id": "off_2300",
+      "id": "on_6550",
+      "bank": "on",
+      "file": "sf90_on_6550.wav",
+      "baseRpm": 6540,
+      "f4Hz": 436.0,
+      "duration": 0.6789,
+      "cycles": 296,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        11.0,
+        11.78
+      ],
+      "label": "WOT üst devir (~6540 d/d)"
+    },
+    {
+      "id": "on_7350",
+      "bank": "on",
+      "file": "sf90_on_7350.wav",
+      "baseRpm": 7350,
+      "f4Hz": 490.0,
+      "duration": 1.102,
+      "cycles": 540,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        90.2,
+        91.5
+      ],
+      "label": "WOT kırmızı çizgi yakını (~7350 d/d)"
+    },
+    {
+      "id": "off_1700",
       "bank": "off",
-      "file": "sf90_off_2300.wav",
-      "baseRpm": 2280,
-      "f4Hz": 152.0,
-      "duration": 1.7237,
-      "cycles": 262,
+      "file": "sf90_off_1700.wav",
+      "baseRpm": 1710,
+      "f4Hz": 114.0,
+      "duration": 0.807,
+      "cycles": 92,
+      "source": "sf90_stock",
+      "rangeSec": [
+        7.26,
+        8.24
+      ],
+      "label": "Sakin / motor freni alt 1 (stok SF90 Stradale, ~1710 d/d)"
+    },
+    {
+      "id": "off_2550",
+      "bank": "off",
+      "file": "sf90_off_2550.wav",
+      "baseRpm": 2640,
+      "f4Hz": 176.0,
+      "duration": 1.0909,
+      "cycles": 192,
       "source": "sf90_novitec",
       "rangeSec": [
-        18.68,
-        20.45
+        131.2,
+        132.55
       ],
-      "label": "Sakin/motor freni alt (~2280 d/d)"
+      "label": "Sakin / motor freni alt 2 (~2640 d/d)"
     },
     {
       "id": "off_3150",
       "bank": "off",
       "file": "sf90_off_3150.wav",
-      "baseRpm": 3158,
-      "f4Hz": 210.5,
-      "duration": 2.7078,
-      "cycles": 570,
+      "baseRpm": 3150,
+      "f4Hz": 210.0,
+      "duration": 1.219,
+      "cycles": 256,
       "source": "sf90_novitec",
       "rangeSec": [
-        113.3,
-        116.1
+        63.55,
+        65.0
       ],
-      "label": "Sakin/motor freni orta 1 (~3158 d/d)"
+      "label": "Sakin / motor freni orta 1 (~3150 d/d)"
     },
     {
-      "id": "off_4050",
+      "id": "off_4000",
       "bank": "off",
-      "file": "sf90_off_4050.wav",
-      "baseRpm": 4072,
-      "f4Hz": 271.5,
-      "duration": 3.9411,
-      "cycles": 1070,
+      "file": "sf90_off_4000.wav",
+      "baseRpm": 3990,
+      "f4Hz": 266.0,
+      "duration": 1.1278,
+      "cycles": 300,
       "source": "sf90_novitec",
       "rangeSec": [
-        82.05,
-        86.05
+        141.85,
+        143.18
       ],
-      "label": "Sakin/motor freni orta 2 (~4073 d/d)"
+      "label": "Sakin / motor freni orta 2 (~3990 d/d)"
     },
     {
-      "id": "off_4800",
+      "id": "off_4950",
       "bank": "off",
-      "file": "sf90_off_4800.wav",
-      "baseRpm": 4635,
-      "f4Hz": 309.0,
-      "duration": 1.6181,
-      "cycles": 500,
+      "file": "sf90_off_4950.wav",
+      "baseRpm": 4950,
+      "f4Hz": 330.0,
+      "duration": 1.1758,
+      "cycles": 388,
       "source": "sf90_novitec",
       "rangeSec": [
-        51.92,
-        53.58
+        68.78,
+        70.18
       ],
-      "label": "Sakin/motor freni \u00fcst 1 (~4635 d/d)"
+      "label": "Sakin / motor freni üst 1 (~4950 d/d)"
     },
     {
       "id": "off_5500",
@@ -173,26 +218,61 @@
       "file": "sf90_off_5500.wav",
       "baseRpm": 5490,
       "f4Hz": 366.0,
-      "duration": 1.4098,
-      "cycles": 516,
+      "duration": 0.9508,
+      "cycles": 348,
       "source": "sf90_novitec",
       "rangeSec": [
-        130.92,
-        132.38
+        16.75,
+        17.9
       ],
-      "label": "Sakin/motor freni \u00fcst 2 (~5490 d/d)"
+      "label": "Sakin / motor freni üst 2 (~5490 d/d)"
+    },
+    {
+      "id": "off_6300",
+      "bank": "off",
+      "file": "sf90_off_6300.wav",
+      "baseRpm": 6300,
+      "f4Hz": 420.0,
+      "duration": 0.6476,
+      "cycles": 272,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        103.63,
+        104.38
+      ],
+      "label": "Sakin / motor freni yüksek (~6300 d/d)"
     }
   ],
   "oneshots": {
     "start": {
       "file": "sf90_start.wav",
-      "duration": 1.96,
+      "duration": 1.8,
       "source": "sf90_stock",
       "rangeSec": [
-        3.6,
-        5.56
+        3.74,
+        5.54
       ],
-      "label": "Stok SF90 mar\u015f ve ilk ate\u015fleme"
+      "label": "Stok SF90 marş ve ilk ateşleme"
+    },
+    "shiftUp": {
+      "file": "sf90_shift_up.wav",
+      "duration": 0.27,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        54.24,
+        54.51
+      ],
+      "label": "F154 8-DCT tam gaz vites büyütme (ateşleme kesintisi)"
+    },
+    "shiftDown": {
+      "file": "sf90_shift_down.wav",
+      "duration": 0.28,
+      "source": "sf90_novitec",
+      "rangeSec": [
+        140.47,
+        140.75
+      ],
+      "label": "F154 8-DCT vites küçültme ara gazı (rev-match)"
     }
   }
 }
