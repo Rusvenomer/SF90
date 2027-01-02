@@ -30,6 +30,11 @@ export const S = {
   TORQUE: [[900,180],[1500,330],[2000,480],[2500,610],[3000,700],[4000,765],[5000,790],[6000,800],[7000,763],[7500,730.4],[8000,665]],
   BOOST: [[900,0.02],[1500,0.18],[2000,0.45],[2500,0.8],[3000,1.05],[4000,1.25],[6000,1.35],[8000,1.3]],      // tahmin, bar (göreli)
   MGUK: { kW: 150, Nm: 266, kg: 10.7 }, SYSTEM_CV: 1000,
+  // 8 ileri Magna 8DCL900 F1 DCT: 315/30 ZR20 lastik, 162 kW hibrit destek ve >340 km/s resmi; oranlar, son dişli ve dirençler tahmin
+  GEARBOX: {
+    GEARS: [3.35, 2.34, 1.73, 1.33, 1.07, 0.885, 0.765, 0.700],
+    FINAL: 4.33, TIRE_R: 0.354, MASS: 1670, CDA: 0.68, CRR: 0.013, DRIVE_EFF: 0.90, HYBRID_KW: 162,
+  },
 };
 S.DISP = Math.PI / 4 * S.BORE ** 2 * S.STROKE * 8 / 1000;            // cc -> 3989.9
 S.VD = S.DISP / 8; S.VC = S.VD / (S.CR - 1);

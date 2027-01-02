@@ -1,9 +1,9 @@
-// Ferrari SF90 Stradale (F154 FA) — v5 Stok Egzoz & GPF Faz-Kilitli Gerçek Motor Ses Sistemi
+// Ferrari SF90 Stradale (F154 FA) — v6 Stok Egzoz, GPF & 8-DCT Faz-Kilitli Gerçek Motor Ses Sistemi
 // Varsayılan kip ('gercek'): CC BY 3.0 gerçek Ferrari SF90 kayıtlarından fabrika çıkışı (stok) SF90 Stradale
-// akustik profiline eşitlenmiş, çift-sayı çevrimli, faz-kilitli çift banka (açık valf WOT + kapalı valf/motor freni),
-// AudioWorklet içi kesintisiz marş->yükselme->rölanti geçişi, 6660->8000 d/d sabit gövde formant koruması,
+// akustik profiline eşitlenmiş, 4-zamanlı faz-kilitli çift banka (915->7350 d/d WOT + 915->6300 d/d motor freni),
+// AudioWorklet içi kesintisiz 1.80 s marş->rölanti geçişi, gerçek 8-DCT vites büyütme/küçültme tekilleri ve ECU rev-match,
 // mekanik ECU devir kesici, doğal stok overrun patırtıları, gecikmeli çift IHI turbo diverter ve tam 3B kamera perspektifi.
-// Karşılaştırma kipi ('dsp'): stok SF90 tınılı fiziksel dalga kılavuzu sentezi (SF90PhysicsDSP).
+// Karşılaştırma kipi ('dsp'): stok SF90 + 8-DCT tınılı fiziksel dalga kılavuzu sentezi (SF90PhysicsDSP).
 // Lisans ve kaynak bildirimi: assets/audio/ATTRIBUTION.md ve vendor/licenses/audio-CC-BY-3.0-LICENSE.txt
 
 import { S, CYL } from './spec.js';
@@ -11,6 +11,7 @@ import { SF90RealEngine } from './ses/realEngine.js';
 import { SF90PhysicsDSP } from './ses/physicsDsp.js';
 import {
   prepareZoneData,
+  prepareOneshotData,
   prepareStartData,
   createAcousticIR,
   makeSafetyLimiterCurve,
@@ -19,6 +20,8 @@ import {
 
 export function createAudio() {
   let ctx = null, n = null, on = false, building = null, loading = false;
+  let buildingReal = null, buildingDsp = null;
+  let syncReal = false, syncDsp = false;
   let mode = 'gercek'; // 'gercek' | 'dsp'
   let readyReal = false, readyDsp = false;
   let sourceInfo = null;
@@ -47,7 +50,11 @@ export function createAudio() {
         if (!manifestRes.ok) throw new Error('Ses manifestosu yüklenemedi: ' + manifestRes.status);
         const manifest = await manifestRes.json();
         const files = manifest.loops.map(z => z.file);
-        if (manifest.oneshots?.start) files.push(manifest.oneshots.start.file);
+        if (manifest.oneshots) {
+          for (const key of ['start', 'shiftUp', 'shiftDown']) {
+            if (manifest.oneshots[key]?.file) files.push(manifest.oneshots[key].file);
+          }
+        }
         await Promise.all(files.map(async f => {
           const r = await fetch('./assets/audio/' + f);
           if (!r.ok) throw new Error('Ses dosyası yüklenemedi: ' + f);
@@ -56,12 +63,15 @@ export function createAudio() {
         cachedManifest = manifest;
         sourceInfo = manifest;
         return manifest;
-      })();
+      })().catch(e => {
+        prefetchPromise = null;
+        throw e;
+      });
     }
     return prefetchPromise;
   }
 
-  function makeDspOpts(zones, startData) {
+  function makeDspOpts(zones, oneshots) {
     const opts = {
       redline: S.REDLINE,
       idle: S.IDLE,
@@ -72,7 +82,13 @@ export function createAudio() {
       cyls: CYL.map(c => ({ bank: c.bank, fire: c.fire, n: c.n })),
     };
     if (zones) opts.zones = zones;
-    if (startData) opts.startData = startData;
+    if (oneshots instanceof Float32Array) {
+      opts.startData = oneshots;
+    } else if (oneshots) {
+      if (oneshots.startData) opts.startData = oneshots.startData;
+      if (oneshots.shiftUpData) opts.shiftUpData = oneshots.shiftUpData;
+      if (oneshots.shiftDownData) opts.shiftDownData = oneshots.shiftDownData;
+    }
     return opts;
   }
 
@@ -86,14 +102,20 @@ export function createAudio() {
       return ctx.decodeAudioData(await r.arrayBuffer());
     };
 
-    const [loopRaw, startRaw] = await Promise.all([
+    const [loopRaw, startRaw, shiftUpRaw, shiftDownRaw] = await Promise.all([
       Promise.all(manifest.loops.map(z => decode(z.file))),
       manifest.oneshots?.start ? decode(manifest.oneshots.start.file) : Promise.resolve(null),
+      manifest.oneshots?.shiftUp ? decode(manifest.oneshots.shiftUp.file) : Promise.resolve(null),
+      manifest.oneshots?.shiftDown ? decode(manifest.oneshots.shiftDown.file) : Promise.resolve(null),
     ]);
 
     const zones = loopRaw.map((b, i) => prepareZoneData(b, manifest.loops[i]));
-    const startData = startRaw ? prepareStartData(startRaw) : null;
-    const engine = await createWorkletOrFallback(ctx, SF90RealEngine, 'sf90-real-engine-v5', makeDspOpts(zones, startData));
+    const oneshots = {
+      startData: startRaw ? prepareStartData(startRaw) : null,
+      shiftUpData: shiftUpRaw ? prepareOneshotData(shiftUpRaw) : null,
+      shiftDownData: shiftDownRaw ? prepareOneshotData(shiftDownRaw) : null,
+    };
+    const engine = await createWorkletOrFallback(ctx, SF90RealEngine, 'sf90-real-engine-v6', makeDspOpts(zones, oneshots));
 
     const realBus = makeGain(mode === 'gercek' ? 1 : 0);
     engine.node.connect(realBus);
@@ -105,7 +127,7 @@ export function createAudio() {
 
   async function buildDspEngine(masterBus, makeGain) {
     const dspBus = makeGain(mode === 'dsp' ? 1 : 0);
-    const engine = await createWorkletOrFallback(ctx, SF90PhysicsDSP, 'sf90-physics-v5', makeDspOpts());
+    const engine = await createWorkletOrFallback(ctx, SF90PhysicsDSP, 'sf90-physics-v6', makeDspOpts());
     engine.node.connect(dspBus);
     dspBus.connect(masterBus);
 
@@ -151,25 +173,37 @@ export function createAudio() {
     master.connect(comp).connect(safety).connect(ctx.destination);
     n = { master, bus, dryGain, wetGain, conv };
 
-    if (mode === 'gercek') {
-      try {
-        await buildRealEngine(bus, makeGain);
-      } catch (e) {
-        console.warn('Gerçek SF90 kayıtları yüklenemedi, fiziksel DSP kipine geçiliyor:', e);
-        mode = 'dsp';
+    try {
+      if (mode === 'gercek') {
+        try {
+          await ensureModeBuilt('gercek');
+        } catch (e) {
+          console.warn('Gerçek SF90 kayıtları yüklenemedi, fiziksel DSP kipine geçiliyor:', e);
+          mode = 'dsp';
+        }
       }
+      if (!readyDsp && mode === 'dsp') {
+        await ensureModeBuilt('dsp');
+      }
+    } finally {
+      loading = false;
     }
-    if (!readyDsp && mode === 'dsp') {
-      await buildDspEngine(bus, makeGain);
-    }
-    loading = false;
   }
 
   async function ensureModeBuilt(target) {
     if (!ctx || !n) return;
     const makeGain = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
-    if (target === 'gercek' && !readyReal) await buildRealEngine(n.bus, makeGain);
-    else if (target === 'dsp' && !readyDsp) await buildDspEngine(n.bus, makeGain);
+    if (target === 'gercek' && !readyReal) {
+      if (!buildingReal) {
+        buildingReal = buildRealEngine(n.bus, makeGain).finally(() => { buildingReal = null; });
+      }
+      await buildingReal;
+    } else if (target === 'dsp' && !readyDsp) {
+      if (!buildingDsp) {
+        buildingDsp = buildDspEngine(n.bus, makeGain).finally(() => { buildingDsp = null; });
+      }
+      await buildingDsp;
+    }
   }
 
   function applyStudioAcoustic(view) {
@@ -190,12 +224,18 @@ export function createAudio() {
   const realMsg = {
     rpm: 0, load: 0, throttle: 0, boost: 0, turboRpm: 0,
     running: false, limiter: false,
+    gear: 1, speedKmh: 0, shiftDir: 0, shiftProgress: 0,
+    shiftCut: 0, shiftBlip: 0, shiftIntensity: 0, shiftEventId: 0, shiftFrom: 1, shiftTo: 1,
     exhaustFacing: 0.85, topFacing: 0.15, distance: 8.5, closeness: 0.8, cutaway: 0, pan: 0,
+    sync: false,
   };
   const dspMsg = {
     rpm: 0, load: 0, throttle: 0, boost: 0, turboRpm: 0,
     vvtE: 0, vvtI: 0, pEvo: 2.8, running: false, limiter: false,
+    gear: 1, speedKmh: 0, shiftDir: 0, shiftProgress: 0,
+    shiftCut: 0, shiftBlip: 0, shiftIntensity: 0, shiftEventId: 0, shiftFrom: 1, shiftTo: 1,
     exhaustFacing: 0.85, topFacing: 0.15, distance: 8.5, closeness: 0.8, cutaway: 0, pan: 0,
+    sync: false,
   };
 
   function updateReal(st, dt, view) {
@@ -208,12 +248,24 @@ export function createAudio() {
     realMsg.turboRpm = st.turboRpm;
     realMsg.running = !!st.running;
     realMsg.limiter = !!st.limiter;
+    realMsg.gear = st.gear | 0;
+    realMsg.speedKmh = Number.isFinite(st.speedKmh) ? clamp(st.speedKmh, 0, 400) : 0;
+    realMsg.shiftDir = st.shiftDir | 0;
+    realMsg.shiftProgress = clamp(st.shiftProgress || 0, 0, 1);
+    realMsg.shiftCut = clamp(st.shiftCut || 0, 0, 1);
+    realMsg.shiftBlip = clamp(st.shiftBlip || 0, 0, 1);
+    realMsg.shiftIntensity = clamp(st.shiftIntensity || 0, 0, 1);
+    realMsg.shiftEventId = st.shiftEventId | 0;
+    realMsg.shiftFrom = st.shiftFrom | 0;
+    realMsg.shiftTo = st.shiftTo | 0;
     realMsg.exhaustFacing = view ? clamp(view.exhaustFacing, 0, 1) : 0.85;
     realMsg.topFacing = view ? clamp(view.topFacing ?? 0.15, 0, 1) : 0.15;
     realMsg.distance = dist;
     realMsg.closeness = clamp(1 - (dist - 3) / 30, 0, 1);
     realMsg.cutaway = view && view.mode !== 'tam' ? 1 : 0;
     realMsg.pan = view ? clamp(view.pan, -0.35, 0.35) : 0;
+    realMsg.sync = syncReal;
+    syncReal = false;
     real.engine.post(realMsg);
   }
 
@@ -231,12 +283,24 @@ export function createAudio() {
     dspMsg.pEvo = st.cyc && st.cyc.p ? st.cyc.p[S.VT.EVO] : (2.8 + 7.2 * load * (1 + 0.45 * st.boost));
     dspMsg.running = !!st.running;
     dspMsg.limiter = !!st.limiter;
+    dspMsg.gear = st.gear | 0;
+    dspMsg.speedKmh = Number.isFinite(st.speedKmh) ? clamp(st.speedKmh, 0, 400) : 0;
+    dspMsg.shiftDir = st.shiftDir | 0;
+    dspMsg.shiftProgress = clamp(st.shiftProgress || 0, 0, 1);
+    dspMsg.shiftCut = clamp(st.shiftCut || 0, 0, 1);
+    dspMsg.shiftBlip = clamp(st.shiftBlip || 0, 0, 1);
+    dspMsg.shiftIntensity = clamp(st.shiftIntensity || 0, 0, 1);
+    dspMsg.shiftEventId = st.shiftEventId | 0;
+    dspMsg.shiftFrom = st.shiftFrom | 0;
+    dspMsg.shiftTo = st.shiftTo | 0;
     dspMsg.exhaustFacing = view ? clamp(view.exhaustFacing, 0, 1) : 0.85;
     dspMsg.topFacing = view ? clamp(view.topFacing ?? 0.15, 0, 1) : 0.15;
     dspMsg.distance = dist;
     dspMsg.closeness = clamp(1 - (dist - 3) / 30, 0, 1);
     dspMsg.cutaway = view && view.mode !== 'tam' ? 1 : 0;
     dspMsg.pan = view ? clamp(view.pan, -0.35, 0.35) : 0;
+    dspMsg.sync = syncDsp;
+    syncDsp = false;
     dsp.postState(dspMsg);
   }
 
@@ -260,6 +324,8 @@ export function createAudio() {
         console.warn('Ses kipi geçişi başarısız:', e);
         mode = readyReal ? 'gercek' : 'dsp';
       }
+      syncReal = true;
+      syncDsp = true;
       if (real) set(real.realBus.gain, mode === 'gercek' ? 1 : 0, 0.06, 0.002);
       if (dsp) set(dsp.dspBus.gain, mode === 'dsp' ? 1 : 0, 0.06, 0.002);
       return mode;
@@ -267,11 +333,13 @@ export function createAudio() {
     async toggle() {
       try {
         if (!ctx) {
-          if (!building) building = build();
+          if (!building) building = build().catch(e => { building = null; throw e; });
           await building;
         }
         on = !on;
         if (on) {
+          syncReal = true;
+          syncDsp = true;
           await ctx.resume();
           set(n.master.gain, 0.90, 0.06, 0.002);
         } else {

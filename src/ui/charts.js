@@ -59,6 +59,9 @@ export function initCharts(app) {
   function update() {
     const c = st.cyl[sel];
     if (!visible()) return;
+    text($('#d-gear'), st.gear === 0 ? 'N' : String(st.gear));
+    text($('#d-gmode'), st.gearMode === 'auto' ? 'Oto' : 'Man');
+    text($('#d-speed'), num(Math.round(st.speedKmh)));
     text($('#d-pow'), num(Math.max(0, st.power))); text($('#d-tq'), num(Math.max(0, st.torque)));
     text($('#d-boost'), num(Math.max(0, st.boost), 2)); text($('#d-trpm'), num(Math.round(st.turboRpm / 500) * 500));
     text($('#d-ps'), num(2 * S.STROKE / 1000 * st.rpm / 60, 1)); text($('#d-p'), num(c.p, 1)); text($('#d-t'), num(c.T - 273));
